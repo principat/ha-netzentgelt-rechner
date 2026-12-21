@@ -1,3 +1,10 @@
+# [1.3.0](https://github.com/principat/ha-netzentgelt-rechner/compare/v1.2.0...v1.3.0) (2026-12-21)
+
+
+### Features
+
+* load/PV profile mode, storage carry-over across midnight, window tariff ([0192a3f](https://github.com/principat/ha-netzentgelt-rechner/commit/0192a3f0e0c47f23bd3fe8cfe22003d264dadffe))
+
 # [1.2.0](https://github.com/principat/ha-netzentgelt-rechner/compare/v1.1.1...v1.2.0) (2026-10-13)
 
 
