@@ -16,6 +16,7 @@ async def async_get_config_entry_diagnostics(
     results = hub.results or {}
     return {
         "sources": list(hub.sources),
+        "profile_sources": list(hub.profile_sources) if hub.profile_sources else None,
         "params": hub.params,
         "windows": [w.to_dict() for w in hub.windows],
         "status": hub.status,

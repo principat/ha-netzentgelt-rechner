@@ -25,6 +25,24 @@ grid operator's price sheet.
 
 At least **200 complete days** of statistics are needed. Home Assistant 2026.2.0 or newer.
 
+### Sensors for the load mode (optional, recommended with a battery)
+
+Your grid meter already contains what your existing battery does: it has taken the expensive import away, so an
+extension looks nearly useless. If you also give the integration your **house consumption** and **PV generation**,
+it rebuilds the profile *without any battery* and optimises on that. Existing batteries are then not counted twice
+and the value of an extension becomes realistic.
+
+| Sensor | What it must provide |
+|---|---|
+| Meter reading **house consumption** | Cumulative total consumption of the house in kWh (without grid-export and battery round trips), with long-term statistics |
+| Meter reading **PV generation** | Cumulative total PV generation in kWh with long-term statistics |
+
+Both have to be given **together** (Wh and MWh sensors are normalised to kWh). A day with a missing or negative hourly
+value of one of them is discarded as a whole. If you have no consumption meter, a template sensor works:
+`import − export + PV yield + battery discharge − battery charge`. The result for *with battery* is then the value
+if **all** existing batteries were run perfectly for the scenario tariff compared with today (an upper bound); the
+added value of the extension is its marginal benefit on the profile without battery.
+
 ### Information you have to look up yourself (not provided by the integration)
 
 The integration ships only **example values**. Enter your own in the device's number entities
@@ -36,6 +54,9 @@ and in the options dialog:
 - **Your current electricity price** (ct/kWh gross) and **levies and taxes** (ct/kWh gross).
 - **Dynamic tariff:** supplier markup (ct/kWh net) and extra base fee (EUR/year).
 - **Feed-in tariff** (ct/kWh).
+- **Window tariff** (e.g. Octopus Go, two extra scenarios *without* and *with* module 3): price inside the cheap window and outside it
+  (ct/kWh gross, **including** grid fee, levies and taxes), window start and end hour (all year). The shipped values are
+  **placeholders**; the base fee difference is ignored.
 - **Battery data:** usable storage capacity (kWh, without reserves and manufacturer limits), usable capacity of a planned
   extension (kWh), its cost (EUR), round-trip efficiency, charge/discharge power (kW, existing and added by
   the extension), wear cost.
@@ -46,10 +67,10 @@ and in the options dialog:
    `https://github.com/principat/ha-netzentgelt-rechner` as category *Integration*.
 2. Install *Netzentgelt-Rechner*, restart Home Assistant.
 3. *Settings → Devices & services → Add integration → Netzentgelt-Rechner*; pick your import meter,
-   export meter and spot price sensor.
+   export meter and spot price sensor (optionally also house consumption and PV generation, see above).
 4. Enter your values: *Configure* on the integration shows the tariff windows with their grid fees and one entry
    per topic: **Grid fee**, **Electricity price and tariffs** (incl. the spot price sensor), **Battery**, **Grid
-   connection** (incl. the meters). Each topic starts with a collapsed help block that explains every field (why,
+   connection** (incl. the meters and the optional consumption/PV meters). Each topic starts with a collapsed help block that explains every field (why,
    what to enter, where to find it). Experienced users can also change the numbers directly in the device's number
    entities. Then press *Neu berechnen* (recalculate). The result appears in
    the *Wirtschaftlichkeit* (profitability) sensor; the current grid fee in the *Netzentgelt* sensor.
@@ -99,6 +120,24 @@ Preisblatts Ihres Netzbetreibers prüfen.
 
 Mindestens **200 vollständige Tage** Statistik sind nötig. Home Assistant 2026.2.0 oder neuer.
 
+#### Sensoren für den Hauslast-Modus (optional, mit Speicher empfohlen)
+
+Ihr Netzzähler enthält schon, was Ihr vorhandener Speicher tut: Er hat den teuren Bezug weggenommen, deshalb
+erscheint eine Erweiterung fast nutzlos. Geben Sie zusätzlich **Hausverbrauch** und **PV-Erzeugung** an, bildet die
+Integration das Profil **ohne jeden Speicher** nach und optimiert darauf. Vorhandene Speicher werden dann nicht
+doppelt gezählt, der Nutzen einer Erweiterung wird realistisch.
+
+| Sensor | Was er liefern muss |
+|---|---|
+| Zählerstand **Hausverbrauch** | Kumulierter Gesamtverbrauch des Hauses in kWh (ohne Netzeinspeisung und Speicher-Umladung), mit Langzeitstatistik |
+| Zählerstand **PV-Erzeugung** | Kumulierte PV-Gesamterzeugung in kWh mit Langzeitstatistik |
+
+Beide müssen **zusammen** angegeben werden (Wh- und MWh-Sensoren werden auf kWh normiert). Ein Tag mit fehlendem oder
+negativem Stundenwert bei einem der beiden wird ganz verworfen. Haben Sie keinen Verbrauchszähler, genügt ein
+Template-Sensor: `Bezug − Einspeisung + PV-Ertrag + Speicher-Entladung − Speicher-Ladung`. „Mit Speicher“ ist dann der
+Wert, wenn **alle** vorhandenen Speicher perfekt nach dem Szenario-Tarif gefahren würden, verglichen mit heute (eine
+Obergrenze); der Mehrwert der Erweiterung ist ihr Grenznutzen auf dem Profil ohne Speicher.
+
 #### Informationen, die Sie selbst beschaffen müssen (liefert die Integration nicht)
 
 Die Integration enthält nur **Beispielwerte**. Tragen Sie Ihre eigenen in den Zahlen-Entitäten des Geräts
@@ -110,6 +149,9 @@ und im Optionsdialog ein:
 - **Ihr heutiger Strompreis** (ct/kWh brutto) und **Umlagen und Steuern** (ct/kWh brutto).
 - **Dynamischer Tarif:** Aufschlag des Lieferanten (ct/kWh netto) und Mehr-Grundgebühr (€/Jahr).
 - **Einspeisevergütung** (ct/kWh).
+- **Zeitfenster-Tarif** (z. B. Octopus Go, zwei zusätzliche Szenarien *ohne* und *mit* Modul 3): Preis im günstigen Fenster und
+  außerhalb (ct/kWh brutto, **inklusive** Netzentgelt, Umlagen und Steuern), Start- und Endstunde des Fensters (ganzjährig).
+  Die mitgelieferten Werte sind **Platzhalter**; ein Grundpreisunterschied wird nicht berücksichtigt.
 - **Speicherdaten:** nutzbare Speicherkapazität (kWh, ohne Reserven und Herstellergrenzen), nutzbare Kapazität einer
   geplanten Erweiterung (kWh) und deren Kosten (€), Wirkungsgrad, Lade-/Entladeleistung (kW, vorhanden und zusätzlich durch die Erweiterung),
   Verschleißkosten.
@@ -120,10 +162,10 @@ und im Optionsdialog ein:
    `https://github.com/principat/ha-netzentgelt-rechner` als Kategorie *Integration* hinzufügen.
 2. *Netzentgelt-Rechner* installieren, Home Assistant neu starten.
 3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Netzentgelt-Rechner*; Bezugszähler,
-   Einspeisezähler und Börsenpreis-Sensor wählen.
+   Einspeisezähler und Börsenpreis-Sensor wählen (optional auch Hausverbrauch und PV-Erzeugung, siehe oben).
 4. Ihre Werte eintragen: *Konfigurieren* an der Integration zeigt die Tarifzeiten mit ihrem Netzentgelt und je
    Thema einen Eintrag: **Netzentgelt**, **Strompreis und Tarife** (inkl. Börsenpreis-Sensor), **Speicher**,
-   **Netzanschluss** (inkl. Zähler). Jedes Thema beginnt mit einem eingeklappten Hilfeblock, der jedes Feld erklärt
+   **Netzanschluss** (inkl. Zähler und der optionalen Verbrauchs-/PV-Zähler). Jedes Thema beginnt mit einem eingeklappten Hilfeblock, der jedes Feld erklärt
    (wozu, was eintragen, woher). Geübte Nutzer können die Zahlen auch direkt in den Zahlen-Entitäten des Geräts
    ändern. Dann *Neu berechnen* drücken. Das Ergebnis steht im Sensor *Wirtschaftlichkeit*, das
    aktuelle Netzentgelt im Sensor *Netzentgelt*.

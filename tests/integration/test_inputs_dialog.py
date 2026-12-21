@@ -24,7 +24,11 @@ async def _open(hass: HomeAssistant, entry, topic: str) -> dict:
 
 
 def _defaults(form: dict) -> dict:
-    return {k.schema: k.default() for k in form["data_schema"].schema if k.schema != "hilfe"}
+    return {
+        k.schema: k.default()
+        for k in form["data_schema"].schema
+        if k.schema != "hilfe" and callable(k.default)  # optional sensors have no default
+    }
 
 
 def test_topics_cover_every_number_input_once():  # AK-18
@@ -32,7 +36,7 @@ def test_topics_cover_every_number_input_once():  # AK-18
     assert sorted(keys) == sorted(NUMBER_PARAMS)
     assert TOPIC_SOURCES == {
         "tarife": ("price_entity",),
-        "anschluss": ("import_entity", "export_entity"),
+        "anschluss": ("import_entity", "export_entity", "load_entity", "pv_entity"),
     }
 
 

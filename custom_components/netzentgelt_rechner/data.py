@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, tzinfo
-from typing import Any
+from typing import Any, NamedTuple
 
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.core import HomeAssistant
@@ -12,6 +12,19 @@ from homeassistant.helpers.recorder import get_instance
 from .calc import CalcError
 
 Series = dict[datetime, float | None]
+
+# energy meters are read in kWh whatever unit the sensor has (Wh, MWh, ...)
+_KWH = {"energy": "kWh"}
+
+
+class Statistics(NamedTuple):
+    """Hourly series; ``load`` and ``pv`` are only filled in load mode (AK-24)."""
+
+    imp: Series
+    exp: Series
+    spot: Series
+    load: Series | None = None
+    pv: Series | None = None
 
 
 def period(today: date, tz: tzinfo) -> tuple[date, date, datetime, datetime]:
@@ -42,17 +55,28 @@ async def async_load_statistics(
     price_id: str,
     start_utc: datetime,
     end_utc: datetime,
-) -> tuple[Series, Series, Series]:
-    """Return hourly import, export (``change``) and spot price (``mean``) series."""
+    load_id: str = "",
+    pv_id: str = "",
+) -> Statistics:
+    """Return hourly import, export (``change``) and spot price (``mean``) series.
+
+    With ``load_id`` and ``pv_id`` (load mode) the house consumption and the PV generation
+    are read as well; all energy series are normalised to kWh.
+    """
     instance = get_instance(hass)
+    meter_ids = {import_id, export_id}
+    labels = [("Bezug", import_id), ("Einspeisung", export_id)]
+    if load_id and pv_id:
+        meter_ids |= {load_id, pv_id}
+        labels += [("Hausverbrauch", load_id), ("PV-Erzeugung", pv_id)]
     meters = await instance.async_add_executor_job(
         statistics_during_period,
         hass,
         start_utc,
         end_utc,
-        {import_id, export_id},
+        meter_ids,
         "hour",
-        None,
+        _KWH,
         {"change"},
     )
     prices = await instance.async_add_executor_job(
@@ -65,15 +89,15 @@ async def async_load_statistics(
         None,
         {"mean"},
     )
-    for label, entity_id, found in (
-        ("Bezug", import_id, meters),
-        ("Einspeisung", export_id, meters),
-        ("Börsenpreis", price_id, prices),
-    ):
-        if not found.get(entity_id):
+    for label, entity_id in labels:
+        if not meters.get(entity_id):
             raise CalcError(f"Keine Langzeitstatistik für {label} ({entity_id}) vorhanden.")
-    return (
+    if not prices.get(price_id):
+        raise CalcError(f"Keine Langzeitstatistik für Börsenpreis ({price_id}) vorhanden.")
+    return Statistics(
         _series(meters[import_id], "change"),  # type: ignore[arg-type]
         _series(meters[export_id], "change"),  # type: ignore[arg-type]
         _series(prices[price_id], "mean"),  # type: ignore[arg-type]
+        _series(meters[load_id], "change") if load_id and pv_id else None,  # type: ignore[arg-type]
+        _series(meters[pv_id], "change") if load_id and pv_id else None,  # type: ignore[arg-type]
     )

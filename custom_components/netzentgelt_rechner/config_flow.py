@@ -38,7 +38,9 @@ from . import calc
 from .const import (
     CONF_EXPORT,
     CONF_IMPORT,
+    CONF_LOAD,
     CONF_PRICE,
+    CONF_PV,
     DOMAIN,
     NUMBER_PARAMS,
 )
@@ -57,20 +59,42 @@ _WINDOW_ERRORS = {
 # The help block of each topic lists its fields in the same order.
 TOPICS = {
     "netzentgelt": ("st", "nt", "ht", "rebate", "m3_base_delta"),
-    "tarife": ("fixed", "levies", "vat", "markup", "dyn_base", "feedin"),
+    "tarife": (
+        "fixed",
+        "levies",
+        "vat",
+        "markup",
+        "dyn_base",
+        "feedin",
+        "go_low",
+        "go_high",
+        "go_from",
+        "go_to",
+    ),
     "speicher": ("flex_kwh", "extra_kwh", "power_kw", "extra_power_kw", "invest", "eta_rt", "wear"),
     "anschluss": ("grid_import_kw", "grid_export_kw"),
 }
-TOPIC_SOURCES = {"tarife": (CONF_PRICE,), "anschluss": (CONF_IMPORT, CONF_EXPORT)}
+TOPIC_SOURCES = {
+    "tarife": (CONF_PRICE,),
+    "anschluss": (CONF_IMPORT, CONF_EXPORT, CONF_LOAD, CONF_PV),
+}
 
 # stage <-> selector option (translation keys must be lowercase, hassfest)
 _STAGE_OPTION = {"N": "nt", "H": "ht"}
 _OPTION_STAGE = {v: k for k, v in _STAGE_OPTION.items()}
 
 _FIELDS = (CONF_IMPORT, CONF_EXPORT, CONF_PRICE)
+_OPTIONAL = (CONF_LOAD, CONF_PV)  # house load and PV meter: only together (AK-24)
 
 
 DEFAULT_NAME = "Netzentgelt-Rechner"
+
+
+def _optional_marker(key: str, current: str | None) -> vol.Optional:
+    """Optional sensor field: the current value is only suggested, so it can be cleared."""
+    if current:
+        return vol.Optional(key, description={"suggested_value": current})
+    return vol.Optional(key)
 
 
 def _schema(defaults: dict[str, Any], *, name: str | None = None) -> vol.Schema:
@@ -82,6 +106,8 @@ def _schema(defaults: dict[str, Any], *, name: str | None = None) -> vol.Schema:
     for key in _FIELDS:
         marker = vol.Required(key, default=defaults[key]) if key in defaults else vol.Required(key)
         fields[marker] = selector
+    for key in _OPTIONAL:
+        fields[_optional_marker(key, defaults.get(key))] = selector
     return vol.Schema(fields)
 
 
@@ -89,10 +115,18 @@ async def _validate(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str
     """Return field errors; an entity is valid if it has a state or statistics metadata."""
     known = {item["statistic_id"] for item in await async_list_statistic_ids(hass)}
     errors: dict[str, str] = {}
-    for key in (k for k in _FIELDS if k in user_input):
+    for key in (k for k in (*_FIELDS, *_OPTIONAL) if user_input.get(k)):
         entity_id = user_input[key]
         if hass.states.get(entity_id) is None and entity_id not in known:
             errors[key] = "entity_not_found"
+    load, pv = user_input.get(CONF_LOAD), user_input.get(CONF_PV)
+    if bool(load) != bool(pv):  # AK-24: only together
+        errors[CONF_PV if load else CONF_LOAD] = "load_pv_both"
+    elif load and pv:
+        meters = {user_input.get(CONF_IMPORT), user_input.get(CONF_EXPORT)}
+        for key, other in ((CONF_LOAD, pv), (CONF_PV, load)):
+            if key not in errors and (user_input[key] in meters or user_input[key] == other):
+                errors[key] = "entity_duplicate"
     return errors
 
 
@@ -112,7 +146,7 @@ class NetzentgeltConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors[CONF_NAME] = "name_exists"
             errors.update(await _validate(self.hass, user_input))
             if not errors:
-                sources = {k: v for k, v in user_input.items() if k != CONF_NAME}
+                sources = {k: v for k, v in user_input.items() if k != CONF_NAME and v}
                 return self.async_create_entry(title=name, data=sources)
         proposal, count = DEFAULT_NAME, 1
         while proposal.casefold() in taken:
@@ -200,7 +234,10 @@ def _topic_schema(
     fields: dict[Any, Any] = {vol.Optional("hilfe"): help_block}
     sensor = EntitySelector(EntitySelectorConfig(domain="sensor"))
     for key in TOPIC_SOURCES.get(topic, ()):
-        fields[vol.Required(key, default=sources[key])] = sensor
+        if key in _OPTIONAL:
+            fields[_optional_marker(key, sources.get(key))] = sensor
+        else:
+            fields[vol.Required(key, default=sources[key])] = sensor
     if params is not None:  # without a loaded instance only the sensors can be changed
         for key in TOPICS[topic]:
             fields[vol.Required(key, default=params[key])] = number(key)
@@ -268,17 +305,18 @@ class NetzentgeltOptionsFlow(OptionsFlowWithReload):
         sources = {k: v for k, v in {**self.config_entry.data, **self.config_entry.options}.items()}
         errors: dict[str, str] = {}
         if user_input is not None:  # the help block ("hilfe") is display-only and never stored
-            chosen = {k: user_input[k] for k in TOPIC_SOURCES.get(topic, ())}
+            chosen = {k: user_input.get(k) or "" for k in TOPIC_SOURCES.get(topic, ())}
             errors = await _validate(self.hass, chosen)
             if not errors:
                 if hub is not None:
                     hub.async_set_params({k: float(user_input[k]) for k in TOPICS[topic]})
                     shown = user_input.get("hilfe", {}).get("help", hub.help_expanded)
                     hub.async_set_help_expanded(bool(shown))
-                if any(sources.get(k) != v for k, v in chosen.items()):
-                    # new sensors: store them as options; the entry reloads (data saved on unload)
+                if any((sources.get(k) or "") != v for k, v in chosen.items()):
+                    # new sensors: store them as options; the entry reloads (data saved on unload).
+                    # A cleared optional sensor is stored as "" so it overrides the setup data.
                     return self.async_create_entry(
-                        data={k: sources[k] for k in _FIELDS if k in sources} | chosen
+                        data={k: sources.get(k, "") for k in (*_FIELDS, *_OPTIONAL)} | chosen
                     )
                 return await self.async_step_init()
             sources |= chosen

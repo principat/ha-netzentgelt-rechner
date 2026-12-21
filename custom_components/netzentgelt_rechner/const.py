@@ -7,6 +7,8 @@ DOMAIN = "netzentgelt_rechner"
 CONF_IMPORT = "import_entity"
 CONF_EXPORT = "export_entity"
 CONF_PRICE = "price_entity"
+CONF_LOAD = "load_entity"  # optional: house consumption meter (load mode, AK-24)
+CONF_PV = "pv_entity"  # optional: PV generation meter (load mode, AK-24)
 
 
 SIGNAL_UPDATE = f"{DOMAIN}_update"
@@ -45,6 +47,24 @@ NUMBER_PARAMS: dict[str, tuple[str, str, float, float, float, float]] = {
         0.1,
         0.0,
     ),
+    "go_low": (
+        "Zeitfenster-Tarif: Preis im günstigen Fenster (brutto)",
+        "ct/kWh",
+        0,
+        100,
+        0.01,
+        20.0,
+    ),
+    "go_high": (
+        "Zeitfenster-Tarif: Preis außerhalb des Fensters (brutto)",
+        "ct/kWh",
+        0,
+        100,
+        0.01,
+        34.1,
+    ),
+    "go_from": ("Zeitfenster-Tarif: Fenster ab Stunde", "h", 0, 23, 1, 0.0),
+    "go_to": ("Zeitfenster-Tarif: Fenster bis Stunde (ausschließlich)", "h", 0, 24, 1, 5.0),
     "wear": ("Verschleißkosten Speicher", "ct/kWh", 0, 20, 0.01, 0.0),
     "invest": ("Kosten der Speichererweiterung", "€", 0, 100000, 10, 1500.0),
 }

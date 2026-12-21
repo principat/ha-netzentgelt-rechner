@@ -1,6 +1,6 @@
 """Pure calculation core (no Home Assistant imports)."""
 
-from .engine import SCENARIOS, build_days, dp_day, evaluate, import_price
+from .engine import SCENARIOS, build_days, chains, dp_day, evaluate, go_window, import_price
 from .fees import (
     QUARTERS,
     TariffWindow,
@@ -30,10 +30,12 @@ __all__ = [
     "TariffWindow",
     "WindowError",
     "build_days",
+    "chains",
     "day_stages",
     "default_windows",
     "dp_day",
     "evaluate",
+    "go_window",
     "import_price",
     "price",
     "project_day",

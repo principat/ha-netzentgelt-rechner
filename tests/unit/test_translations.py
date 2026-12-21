@@ -63,7 +63,10 @@ def test_flow_error_keys_are_translated():  # AK-11, AK-14, AK-20
 
 
 TOPICS = ("netzentgelt", "tarife", "speicher", "anschluss")
-SENSORS = {"tarife": ("price_entity",), "anschluss": ("import_entity", "export_entity")}
+SENSORS = {
+    "tarife": ("price_entity",),
+    "anschluss": ("import_entity", "export_entity", "load_entity", "pv_entity"),
+}
 
 
 @pytest.mark.parametrize("name", FILES)

@@ -22,7 +22,9 @@ from . import calc
 from .const import (
     CONF_EXPORT,
     CONF_IMPORT,
+    CONF_LOAD,
     CONF_PRICE,
+    CONF_PV,
     DEFAULT_WINDOW,
     DOMAIN,
     NUMBER_PARAMS,
@@ -75,6 +77,13 @@ class Hub:
             conf.get(CONF_EXPORT, ""),
             conf.get(CONF_PRICE, ""),
         )
+
+    @property
+    def profile_sources(self) -> tuple[str, str] | None:
+        """House load and PV sensors of the load mode; ``None`` = measured profile (AK-24)."""
+        conf = {**self.entry.data, **self.entry.options}
+        load, pv = conf.get(CONF_LOAD) or "", conf.get(CONF_PV) or ""
+        return (load, pv) if load and pv else None
 
     @property
     def calc_params(self) -> calc.Params:
@@ -278,9 +287,12 @@ class Hub:
         params = calc.Params.from_ui(params_ui)
         windows = list(self.windows)
         ref_year = today.year
-        imp, exp, spot = await async_load_statistics(
-            self.hass, import_id, export_id, price_id, start_utc, end_utc
+        profile = self.profile_sources
+        load_id, pv_id = profile or ("", "")
+        stats = await async_load_statistics(
+            self.hass, import_id, export_id, price_id, start_utc, end_utc, load_id, pv_id
         )
+        imp, exp, spot, load, pv = stats
         _LOGGER.debug("Statistik geladen: %d/%d/%d Zeilen", len(imp), len(exp), len(spot))
         cancel = threading.Event()
 
@@ -290,8 +302,14 @@ class Hub:
             time.sleep(PAUSE_S)
 
         def work() -> calc.Result:
-            days = calc.build_days(imp, exp, spot, tz)
-            return calc.evaluate(days, params, windows, ref_year=ref_year, pause=pause)
+            days = calc.build_days(imp, exp, spot, tz, load=load, pv=pv)
+            try:
+                return calc.evaluate(days, params, windows, ref_year=ref_year, pause=pause)
+            except calc.CalcError as err:
+                if profile is None:
+                    raise
+                # name the sensors that cut the usable days short (AK-26)
+                raise calc.CalcError(f"{err} (Verbrauch: {load_id}, PV: {pv_id})") from err
 
         try:
             async with asyncio.timeout(TIMEOUT_S):

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.netzentgelt_rechner.calc import (
+    SCENARIOS,
     CalcError,
     Hour,
     build_days,
@@ -227,7 +228,8 @@ def test_evaluate_calls_pause_and_can_cancel(params, windows):  # AK-7
         calls.append(1)
 
     evaluate(_year(_hours(), 6), params, windows, ref_year=2026, pause=pause, min_days=5)
-    assert len(calls) == 6 * (1 + 3 * 2)  # per day: one per optimisation and one at the end
+    # one chain of 6 days: per day one, per scenario 6 + 6 inside the DPs and one at the end
+    assert len(calls) == 6 + len(SCENARIOS) * (6 + 6 + 1)
 
     class Cancelled(Exception):
         pass
@@ -243,7 +245,14 @@ def test_result_to_dict_rounds(params, windows):  # docs/02 §4.2
     out = evaluate(
         _year(_hours(spot=0.1234567)), params, windows, ref_year=2026, min_days=5
     ).to_dict()
-    assert set(out["szenarien"]) == {"modul1", "modul3", "dynamisch", "kombination"}
+    assert set(out["szenarien"]) == {
+        "modul1",
+        "modul3",
+        "dynamisch",
+        "kombination",
+        "go",
+        "go_modul3",
+    }
     assert out["szenarien"]["modul1"] == {"passiv": 162.91}
     assert out["szenarien"]["dynamisch"]["amortisation_jahre"] is None  # flat spot, no arbitrage
     assert out["basis"]["tage"] == 10

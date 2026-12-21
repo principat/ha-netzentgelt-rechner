@@ -3,32 +3,47 @@
     "bezug_kwh": 2526.1,
     "boersenmittel_ct": 10.16,
     "einspeisung_kwh": 4905.4,
+    "modus": "messprofil",
     "tage": 365
   },
   "szenarien": {
     "dynamisch": {
-      "amortisation_jahre": null,
-      "erweiterung": 167.06,
-      "mehrwert": 0.0,
+      "amortisation_jahre": 587.59,
+      "erweiterung": 266.06,
+      "mehrwert": 2.55,
       "passiv": -102.59,
-      "speicher": 167.06
+      "speicher": 263.5
+    },
+    "go": {
+      "amortisation_jahre": 1010.61,
+      "erweiterung": 416.05,
+      "mehrwert": 1.48,
+      "passiv": 109.61,
+      "speicher": 414.57
+    },
+    "go_modul3": {
+      "amortisation_jahre": null,
+      "erweiterung": 685.01,
+      "mehrwert": 0.81,
+      "passiv": 319.45,
+      "speicher": 684.2
     },
     "kombination": {
-      "amortisation_jahre": null,
-      "erweiterung": 382.54,
-      "mehrwert": 0.0,
+      "amortisation_jahre": 559.64,
+      "erweiterung": 461.04,
+      "mehrwert": 2.68,
       "passiv": 107.25,
-      "speicher": 382.54
+      "speicher": 458.36
     },
     "modul1": {
       "passiv": 162.91
     },
     "modul3": {
-      "amortisation_jahre": null,
-      "erweiterung": 437.65,
-      "mehrwert": 0.0,
+      "amortisation_jahre": 667.09,
+      "erweiterung": 523.05,
+      "mehrwert": 2.25,
       "passiv": 209.84,
-      "speicher": 437.65
+      "speicher": 520.8
     }
   }
 }

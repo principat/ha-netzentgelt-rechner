@@ -8,20 +8,26 @@
           "name": "Name der Instanz",
           "import_entity": "Zählerstand Bezug",
           "export_entity": "Zählerstand Einspeisung",
-          "price_entity": "Börsenpreis (netto, Day-Ahead)"
+          "price_entity": "Börsenpreis (netto, Day-Ahead)",
+          "load_entity": "Zählerstand Hausverbrauch (optional)",
+          "pv_entity": "Zählerstand PV-Erzeugung (optional)"
         },
         "data_description": {
           "name": "Eindeutiger Name dieser Einrichtung, z. B. der Standort. Er wird zum Gerätenamen.",
           "import_entity": "Sensor mit dem kumulierten Netzbezug in kWh (Zählerstand, Langzeitstatistik nötig).",
           "export_entity": "Sensor mit der kumulierten Netzeinspeisung in kWh (Zählerstand, Langzeitstatistik nötig).",
-          "price_entity": "Sensor mit dem stündlichen Börsenpreis (Day-Ahead) in €/kWh netto, mit Langzeitstatistik."
+          "price_entity": "Sensor mit dem stündlichen Börsenpreis (Day-Ahead) in €/kWh netto, mit Langzeitstatistik.",
+          "load_entity": "Optional, nur zusammen mit der PV-Erzeugung: Sensor mit dem kumulierten Hausverbrauch in kWh (Zählerstand, Langzeitstatistik nötig). Ohne beide wird Ihr gemessenes Netzprofil verwendet.",
+          "pv_entity": "Optional, nur zusammen mit dem Hausverbrauch: Sensor mit der kumulierten PV-Erzeugung in kWh (Zählerstand, Langzeitstatistik nötig)."
         }
       }
     },
     "error": {
       "entity_not_found": "Entität nicht gefunden (weder Zustand noch Statistik).",
       "name_empty": "Bitte einen Namen eingeben.",
-      "name_exists": "Eine Instanz mit diesem Namen gibt es schon."
+      "name_exists": "Eine Instanz mit diesem Namen gibt es schon.",
+      "load_pv_both": "Hausverbrauch und PV-Erzeugung nur zusammen angeben: bitte auch dieses Feld ausfüllen oder beide leeren.",
+      "entity_duplicate": "Diese Entität wird schon für Bezug, Einspeisung oder den anderen Zähler verwendet."
     }
   },
   "options": {
@@ -69,7 +75,11 @@
           "vat": "Mehrwertsteuer",
           "markup": "Aufschlag dynamischer Tarif (netto)",
           "dyn_base": "Mehr-Grundgebühr dynamischer Tarif",
-          "feedin": "Einspeisevergütung"
+          "feedin": "Einspeisevergütung",
+          "go_low": "Zeitfenster-Tarif: Preis im günstigen Fenster (brutto)",
+          "go_high": "Zeitfenster-Tarif: Preis außerhalb des Fensters (brutto)",
+          "go_from": "Zeitfenster-Tarif: Fenster ab Stunde",
+          "go_to": "Zeitfenster-Tarif: Fenster bis Stunde (ausschließlich)"
         },
         "data_description": {
           "price_entity": "Sensor mit dem stündlichen Börsenpreis (Day-Ahead) in €/kWh netto, mit Langzeitstatistik."
@@ -81,7 +91,7 @@
               "help": "Hilfe beim nächsten Öffnen aufgeklappt anzeigen"
             },
             "data_description": {
-              "help": "**Börsenpreis (netto, Day-Ahead)** – Wozu: Liefert den Börsenpreis je Stunde für die Szenarien mit dynamischem Tarif. Eintragen: Ein Sensor mit dem Day-Ahead-Börsenpreis in €/kWh **netto** (nicht der Endkundenpreis) und mindestens 12 Monaten Langzeitstatistik. Woher: Integration Ihres Börsenpreis-Anbieters (z. B. EPEX Spot) in Home Assistant.\n\n**Arbeitspreis heute (brutto)** – Wozu: Ihr heutiger Strompreis; Referenz, gegen die alle Ersparnisse gerechnet werden. Eintragen: Arbeitspreis in ct/kWh brutto, alles inklusive (Energie, Netzentgelt, Umlagen, Steuern). Woher: Ihre Stromrechnung oder der Liefervertrag.\n\n**Umlagen und Steuern (brutto)** – Wozu: Anteil des Preises, der unabhängig vom Tarif bleibt (Konzessionsabgabe, Umlagen, Stromsteuer). Eintragen: Summe in ct/kWh brutto. Woher: Aufschlüsselung auf der Stromrechnung bzw. im Preisblatt Ihres Lieferanten.\n\n**Mehrwertsteuer** – Wozu: Wird auf den Energiepreis des dynamischen Tarifs aufgeschlagen. Eintragen: Prozent, in Deutschland derzeit 19. Woher: Gesetzlicher Satz bzw. Ihre Stromrechnung.\n\n**Aufschlag dynamischer Tarif (netto)** – Wozu: Aufschlag Ihres Anbieters auf den Börsenpreis beim dynamischen Tarif. Eintragen: ct/kWh netto. Woher: Preisblatt oder Vertrag des dynamischen Tarifs.\n\n**Mehr-Grundgebühr dynamischer Tarif** – Wozu: Zusätzliche Grundgebühr des dynamischen Tarifs gegenüber heute. Eintragen: € pro Jahr; 0, wenn gleich. Woher: Preisblatt oder Vertrag des dynamischen Tarifs.\n\n**Einspeisevergütung** – Wozu: Erlös für eingespeisten Strom; auch der Wert von Überschuss, der im Speicher bleibt statt ins Netz zu gehen. Eintragen: ct/kWh. Woher: Einspeisevertrag, Abrechnung des Netzbetreibers bzw. anzulegender Wert bei Direktvermarktung."
+              "help": "**Börsenpreis (netto, Day-Ahead)** – Wozu: Liefert den Börsenpreis je Stunde für die Szenarien mit dynamischem Tarif. Eintragen: Ein Sensor mit dem Day-Ahead-Börsenpreis in €/kWh **netto** (nicht der Endkundenpreis) und mindestens 12 Monaten Langzeitstatistik. Woher: Integration Ihres Börsenpreis-Anbieters (z. B. EPEX Spot) in Home Assistant.\n\n**Arbeitspreis heute (brutto)** – Wozu: Ihr heutiger Strompreis; Referenz, gegen die alle Ersparnisse gerechnet werden. Eintragen: Arbeitspreis in ct/kWh brutto, alles inklusive (Energie, Netzentgelt, Umlagen, Steuern). Woher: Ihre Stromrechnung oder der Liefervertrag.\n\n**Umlagen und Steuern (brutto)** – Wozu: Anteil des Preises, der unabhängig vom Tarif bleibt (Konzessionsabgabe, Umlagen, Stromsteuer). Eintragen: Summe in ct/kWh brutto. Woher: Aufschlüsselung auf der Stromrechnung bzw. im Preisblatt Ihres Lieferanten.\n\n**Mehrwertsteuer** – Wozu: Wird auf den Energiepreis des dynamischen Tarifs aufgeschlagen. Eintragen: Prozent, in Deutschland derzeit 19. Woher: Gesetzlicher Satz bzw. Ihre Stromrechnung.\n\n**Aufschlag dynamischer Tarif (netto)** – Wozu: Aufschlag Ihres Anbieters auf den Börsenpreis beim dynamischen Tarif. Eintragen: ct/kWh netto. Woher: Preisblatt oder Vertrag des dynamischen Tarifs.\n\n**Mehr-Grundgebühr dynamischer Tarif** – Wozu: Zusätzliche Grundgebühr des dynamischen Tarifs gegenüber heute. Eintragen: € pro Jahr; 0, wenn gleich. Woher: Preisblatt oder Vertrag des dynamischen Tarifs.\n\n**Einspeisevergütung** – Wozu: Erlös für eingespeisten Strom; auch der Wert von Überschuss, der im Speicher bleibt statt ins Netz zu gehen. Eintragen: ct/kWh. Woher: Einspeisevertrag, Abrechnung des Netzbetreibers bzw. anzulegender Wert bei Direktvermarktung.\n\n**Zeitfenster-Tarif: Preis im günstigen Fenster (brutto)** – Wozu: Bezugspreis in den Stunden des günstigen Fensters; Grundlage für die Szenarien „Zeitfenster-Tarif“ (z. B. Octopus Go) ohne und mit Modul 3. Eintragen: ct/kWh brutto als Arbeitspreis inklusive Netzentgelt, Umlagen und Steuern (Beispielwert, bitte durch den Preis Ihres Tarifs ersetzen). Woher: Preisblatt oder Angebot des Stromanbieters.\n\n**Zeitfenster-Tarif: Preis außerhalb des Fensters (brutto)** – Wozu: Bezugspreis in allen übrigen Stunden. Eintragen: ct/kWh brutto als Arbeitspreis inklusive Netzentgelt, Umlagen und Steuern (Beispielwert, bitte ersetzen). Woher: Preisblatt oder Angebot des Stromanbieters.\n\n**Zeitfenster-Tarif: Fenster ab Stunde** – Wozu: Beginn des täglichen günstigen Fensters; es gilt ganzjährig. Eintragen: volle Stunde 0–23, z. B. 0 für 0 Uhr; liegt der Beginn nach dem Ende, geht das Fenster über Mitternacht. Woher: Tarifbedingungen des Stromanbieters.\n\n**Zeitfenster-Tarif: Fenster bis Stunde (ausschließlich)** – Wozu: Ende des täglichen günstigen Fensters. Eintragen: volle Stunde 0–24, z. B. 5 für „bis 5 Uhr“; gleich dem Beginn bedeutet: kein Fenster. Woher: Tarifbedingungen des Stromanbieters."
             }
           }
         }
@@ -114,12 +124,16 @@
         "data": {
           "import_entity": "Zählerstand Bezug",
           "export_entity": "Zählerstand Einspeisung",
+          "load_entity": "Zählerstand Hausverbrauch (optional)",
+          "pv_entity": "Zählerstand PV-Erzeugung (optional)",
           "grid_import_kw": "Netzanschluss: maximale Bezugsleistung (0 = unbegrenzt)",
           "grid_export_kw": "Netzanschluss: maximale Einspeiseleistung (0 = unbegrenzt)"
         },
         "data_description": {
           "import_entity": "Sensor mit dem kumulierten Netzbezug in kWh (Zählerstand, Langzeitstatistik nötig).",
-          "export_entity": "Sensor mit der kumulierten Netzeinspeisung in kWh (Zählerstand, Langzeitstatistik nötig)."
+          "export_entity": "Sensor mit der kumulierten Netzeinspeisung in kWh (Zählerstand, Langzeitstatistik nötig).",
+          "load_entity": "Optional, nur zusammen mit der PV-Erzeugung: Sensor mit dem kumulierten Hausverbrauch in kWh (Zählerstand, Langzeitstatistik nötig). Ohne beide wird Ihr gemessenes Netzprofil verwendet.",
+          "pv_entity": "Optional, nur zusammen mit dem Hausverbrauch: Sensor mit der kumulierten PV-Erzeugung in kWh (Zählerstand, Langzeitstatistik nötig)."
         },
         "sections": {
           "hilfe": {
@@ -128,7 +142,7 @@
               "help": "Hilfe beim nächsten Öffnen aufgeklappt anzeigen"
             },
             "data_description": {
-              "help": "**Zählerstand Bezug** – Wozu: Ihr gemessener Netzbezug je Stunde ist die Grundlage aller Ersparnisse. Eintragen: Zählerstand Netzbezug in kWh (steigt nur), mit Langzeitstatistik. Woher: Ihr Stromzähler bzw. Energiemessgerät in Home Assistant (Energie-Dashboard).\n\n**Zählerstand Einspeisung** – Wozu: Ihre gemessene Einspeisung je Stunde: Überschuss, den der Speicher aufnehmen kann. Eintragen: Zählerstand Einspeisung in kWh (steigt nur), mit Langzeitstatistik. Woher: Ihr Stromzähler bzw. Energiemessgerät in Home Assistant (Energie-Dashboard).\n\n**Netzanschluss: maximale Bezugsleistung (0 = unbegrenzt)** – Wozu: Der Speicher darf zusammen mit dem Haushalt nicht mehr aus dem Netz beziehen, als der Anschluss zulässt. Eintragen: kW; 0 = unbegrenzt. Woher: Hauptsicherung (z. B. 3 × 35 A ≈ 24 kW) bzw. Netzanschlussvertrag.\n\n**Netzanschluss: maximale Einspeiseleistung (0 = unbegrenzt)** – Wozu: Der Speicher darf nicht mehr ins Netz einspeisen, als erlaubt ist. Eintragen: kW; 0 = unbegrenzt. Woher: Anlagenregistrierung bzw. Vorgabe des Netzbetreibers (ggf. Einspeisebegrenzung)."
+              "help": "**Zählerstand Bezug** – Wozu: Ihr gemessener Netzbezug je Stunde ist die Grundlage aller Ersparnisse. Eintragen: Zählerstand Netzbezug in kWh (steigt nur), mit Langzeitstatistik. Woher: Ihr Stromzähler bzw. Energiemessgerät in Home Assistant (Energie-Dashboard).\n\n**Zählerstand Einspeisung** – Wozu: Ihre gemessene Einspeisung je Stunde: Überschuss, den der Speicher aufnehmen kann. Eintragen: Zählerstand Einspeisung in kWh (steigt nur), mit Langzeitstatistik. Woher: Ihr Stromzähler bzw. Energiemessgerät in Home Assistant (Energie-Dashboard).\n\n**Zählerstand Hausverbrauch (optional)** – Wozu: Mit Hausverbrauch und PV-Erzeugung wird Ihr Profil ohne Speicher rekonstruiert; die vorhandenen Speicher werden dann nicht mehr doppelt gezählt und der Nutzen einer Erweiterung wird realistisch. Eintragen: Zählerstand des gesamten Hausverbrauchs in kWh (steigt nur), mit Langzeitstatistik; nur zusammen mit der PV-Erzeugung. Woher: Ein Energiezähler oder ein Template-Sensor, der Netzbezug, Einspeisung, PV und Speicherflüsse zum Hausverbrauch verrechnet.\n\n**Zählerstand PV-Erzeugung (optional)** – Wozu: Gehört zum Hausverbrauch, damit das Profil ohne Speicher gebildet werden kann. Eintragen: Zählerstand der gesamten PV-Erzeugung in kWh (steigt nur), mit Langzeitstatistik. Woher: Wechselrichter bzw. Energiezähler in Home Assistant.\n\n**Netzanschluss: maximale Bezugsleistung (0 = unbegrenzt)** – Wozu: Der Speicher darf zusammen mit dem Haushalt nicht mehr aus dem Netz beziehen, als der Anschluss zulässt. Eintragen: kW; 0 = unbegrenzt. Woher: Hauptsicherung (z. B. 3 × 35 A ≈ 24 kW) bzw. Netzanschlussvertrag.\n\n**Netzanschluss: maximale Einspeiseleistung (0 = unbegrenzt)** – Wozu: Der Speicher darf nicht mehr ins Netz einspeisen, als erlaubt ist. Eintragen: kW; 0 = unbegrenzt. Woher: Anlagenregistrierung bzw. Vorgabe des Netzbetreibers (ggf. Einspeisebegrenzung)."
             }
           }
         }
@@ -188,7 +202,9 @@
       "window_date_order": "Das Enddatum darf nicht vor dem Startdatum liegen.",
       "window_hour_range": "Stunden außerhalb des erlaubten Bereichs (Start 0–23, Ende 1–24).",
       "window_hours_equal": "Start- und Endstunde dürfen nicht gleich sein.",
-      "window_overlap": "Überschneidet sich mit: {conflict}"
+      "window_overlap": "Überschneidet sich mit: {conflict}",
+      "load_pv_both": "Hausverbrauch und PV-Erzeugung nur zusammen angeben: bitte auch dieses Feld ausfüllen oder beide leeren.",
+      "entity_duplicate": "Diese Entität wird schon für Bezug, Einspeisung oder den anderen Zähler verwendet."
     }
   },
   "entity": {
@@ -239,6 +255,18 @@
       },
       "feedin": {
         "name": "Einspeisevergütung"
+      },
+      "go_low": {
+        "name": "Zeitfenster-Tarif: Preis im günstigen Fenster (brutto)"
+      },
+      "go_high": {
+        "name": "Zeitfenster-Tarif: Preis außerhalb des Fensters (brutto)"
+      },
+      "go_from": {
+        "name": "Zeitfenster-Tarif: Fenster ab Stunde"
+      },
+      "go_to": {
+        "name": "Zeitfenster-Tarif: Fenster bis Stunde (ausschließlich)"
       },
       "eta_rt": {
         "name": "Wirkungsgrad Speicher (Laden und Entladen)"

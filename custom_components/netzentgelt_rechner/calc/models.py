@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, NamedTuple
 
 # UI keys whose unit is ct/kWh (converted to EUR/kWh internally)
-_CT_KEYS = ("fixed", "st", "nt", "ht", "levies", "markup", "feedin", "wear")
+_CT_KEYS = ("fixed", "st", "nt", "ht", "levies", "markup", "feedin", "wear", "go_low", "go_high")
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +33,10 @@ class Params:
     extra_power_kw: float  # additional power of the extension
     wear: float  # EUR/kWh throughput
     invest: float  # EUR
+    go_low: float = 0.20  # window tariff (AK-28): EUR/kWh gross inside the window
+    go_high: float = 0.341  # EUR/kWh gross outside the window
+    go_from: float = 0.0  # window start hour (0-23)
+    go_to: float = 5.0  # window end hour, exclusive (0-24)
     grid_import_kw: float = 0.0  # connection limit, 0 = unlimited
     grid_export_kw: float = 0.0  # connection limit, 0 = unlimited
     step: float = 1.0  # fill level grid in kWh
@@ -55,6 +59,10 @@ class Hour(NamedTuple):
     imp: float
     exp: float
     spot: float
+    imp0: float | None = None  # profile without any storage (load mode, AK-25); None = ``imp``
+    exp0: float | None = None
+    load: float | None = None  # house load and PV generation of the hour (load mode)
+    pv: float | None = None
 
 
 class Slot(NamedTuple):
@@ -87,6 +95,9 @@ class Result:
     boersenmittel: float  # EUR/kWh netto
     modul1: float
     szenarien: dict[str, ScenarioResult]
+    modus: str = "messprofil"  # 'messprofil' | 'hauslast' (AK-26)
+    verbrauch_kwh: float | None = None  # yearly house load, load mode only
+    pv_kwh: float | None = None  # yearly PV generation, load mode only
 
     def to_dict(self) -> dict[str, Any]:
         """Attribute representation (2 decimals), see docs/02 §4.2."""
@@ -101,15 +112,17 @@ class Result:
                     None if s.amortisation_jahre is None else round(s.amortisation_jahre, 2)
                 ),
             }
-        return {
-            "basis": {
-                "tage": self.tage,
-                "bezug_kwh": round(self.bezug_kwh, 1),
-                "einspeisung_kwh": round(self.einspeisung_kwh, 1),
-                "boersenmittel_ct": round(self.boersenmittel * 100.0, 2),
-            },
-            "szenarien": scenarios,
+        basis: dict[str, Any] = {
+            "tage": self.tage,
+            "modus": self.modus,
+            "bezug_kwh": round(self.bezug_kwh, 1),
+            "einspeisung_kwh": round(self.einspeisung_kwh, 1),
+            "boersenmittel_ct": round(self.boersenmittel * 100.0, 2),
         }
+        if self.verbrauch_kwh is not None and self.pv_kwh is not None:
+            basis["verbrauch_kwh"] = round(self.verbrauch_kwh, 1)
+            basis["pv_kwh"] = round(self.pv_kwh, 1)
+        return {"basis": basis, "szenarien": scenarios}
 
 
 class CalcError(Exception):

@@ -8,20 +8,26 @@
           "name": "Instance name",
           "import_entity": "Meter reading import",
           "export_entity": "Meter reading export",
-          "price_entity": "Spot price (net, day-ahead)"
+          "price_entity": "Spot price (net, day-ahead)",
+          "load_entity": "Meter reading house consumption (optional)",
+          "pv_entity": "Meter reading PV generation (optional)"
         },
         "data_description": {
           "name": "Unique name of this setup, e.g. the location. It becomes the device name.",
           "import_entity": "Sensor with the cumulative grid import in kWh (meter reading, long-term statistics required).",
           "export_entity": "Sensor with the cumulative grid export in kWh (meter reading, long-term statistics required).",
-          "price_entity": "Sensor with the hourly spot price (day-ahead) in EUR/kWh net, with long-term statistics."
+          "price_entity": "Sensor with the hourly spot price (day-ahead) in EUR/kWh net, with long-term statistics.",
+          "load_entity": "Optional, only together with the PV generation: sensor with the cumulative house consumption in kWh (meter reading, long-term statistics required). Without both, your measured grid profile is used.",
+          "pv_entity": "Optional, only together with the house consumption: sensor with the cumulative PV generation in kWh (meter reading, long-term statistics required)."
         }
       }
     },
     "error": {
       "entity_not_found": "Entity not found (neither a state nor statistics).",
       "name_empty": "Please enter a name.",
-      "name_exists": "An instance with this name already exists."
+      "name_exists": "An instance with this name already exists.",
+      "load_pv_both": "Give house consumption and PV generation together: please fill in this field too, or clear both.",
+      "entity_duplicate": "This entity is already used for import, export or the other meter."
     }
   },
   "options": {
@@ -69,7 +75,11 @@
           "vat": "VAT",
           "markup": "Dynamic tariff markup (net)",
           "dyn_base": "Extra base fee dynamic tariff",
-          "feedin": "Feed-in tariff"
+          "feedin": "Feed-in tariff",
+          "go_low": "Window tariff: price inside the cheap window (gross)",
+          "go_high": "Window tariff: price outside the window (gross)",
+          "go_from": "Window tariff: window from hour",
+          "go_to": "Window tariff: window until hour (exclusive)"
         },
         "data_description": {
           "price_entity": "Sensor with the hourly spot price (day-ahead) in EUR/kWh net, with long-term statistics."
@@ -81,7 +91,7 @@
               "help": "Show this help expanded next time"
             },
             "data_description": {
-              "help": "**Spot price (net, day-ahead)** – Why: Provides the hourly spot price for the scenarios with a dynamic tariff. Enter: A sensor with the day-ahead spot price in EUR/kWh **net** (not the end-customer price) and at least 12 months of long-term statistics. Source: Integration of your spot price provider (e.g. EPEX Spot) in Home Assistant.\n\n**Current energy price (gross)** – Why: Your current electricity price; the reference all savings are calculated against. Enter: Energy price in ct/kWh gross, all included (energy, grid fee, levies, taxes). Source: Your electricity bill or supply contract.\n\n**Levies and taxes (gross)** – Why: Part of the price that does not depend on the tariff (concession fee, levies, electricity tax). Enter: Sum in ct/kWh gross. Source: Breakdown on your electricity bill or your supplier's price sheet.\n\n**VAT** – Why: Added to the energy price of the dynamic tariff. Enter: Percent, currently 19 in Germany. Source: Legal rate or your electricity bill.\n\n**Dynamic tariff markup (net)** – Why: Surcharge of your supplier on the spot price in the dynamic tariff. Enter: ct/kWh net. Source: Price sheet or contract of the dynamic tariff.\n\n**Extra base fee dynamic tariff** – Why: Additional base fee of the dynamic tariff compared to today. Enter: EUR per year; 0 if equal. Source: Price sheet or contract of the dynamic tariff.\n\n**Feed-in tariff** – Why: Revenue for exported power; also the value of surplus that stays in the battery instead of going to the grid. Enter: ct/kWh. Source: Feed-in contract, statement of the grid operator, or the applicable value under direct marketing."
+              "help": "**Spot price (net, day-ahead)** – Why: Provides the hourly spot price for the scenarios with a dynamic tariff. Enter: A sensor with the day-ahead spot price in EUR/kWh **net** (not the end-customer price) and at least 12 months of long-term statistics. Source: Integration of your spot price provider (e.g. EPEX Spot) in Home Assistant.\n\n**Current energy price (gross)** – Why: Your current electricity price; the reference all savings are calculated against. Enter: Energy price in ct/kWh gross, all included (energy, grid fee, levies, taxes). Source: Your electricity bill or supply contract.\n\n**Levies and taxes (gross)** – Why: Part of the price that does not depend on the tariff (concession fee, levies, electricity tax). Enter: Sum in ct/kWh gross. Source: Breakdown on your electricity bill or your supplier's price sheet.\n\n**VAT** – Why: Added to the energy price of the dynamic tariff. Enter: Percent, currently 19 in Germany. Source: Legal rate or your electricity bill.\n\n**Dynamic tariff markup (net)** – Why: Surcharge of your supplier on the spot price in the dynamic tariff. Enter: ct/kWh net. Source: Price sheet or contract of the dynamic tariff.\n\n**Extra base fee dynamic tariff** – Why: Additional base fee of the dynamic tariff compared to today. Enter: EUR per year; 0 if equal. Source: Price sheet or contract of the dynamic tariff.\n\n**Feed-in tariff** – Why: Revenue for exported power; also the value of surplus that stays in the battery instead of going to the grid. Enter: ct/kWh. Source: Feed-in contract, statement of the grid operator, or the applicable value under direct marketing.\n\n**Window tariff: price inside the cheap window (gross)** – Why: Import price during the hours of the cheap window; basis of the \"window tariff\" scenarios (e.g. Octopus Go) without and with module 3. Enter: ct/kWh gross as energy price including grid fee, levies and taxes (example value, replace it with your tariff's price). Source: Price sheet or offer of your electricity supplier.\n\n**Window tariff: price outside the window (gross)** – Why: Import price in all other hours. Enter: ct/kWh gross as energy price including grid fee, levies and taxes (example value, replace it). Source: Price sheet or offer of your electricity supplier.\n\n**Window tariff: window from hour** – Why: Start of the daily cheap window; it applies all year. Enter: full hour 0–23, e.g. 0 for midnight; if the start is after the end, the window spans midnight. Source: Terms of your electricity supplier.\n\n**Window tariff: window until hour (exclusive)** – Why: End of the daily cheap window. Enter: full hour 0–24, e.g. 5 for \"until 5 am\"; equal to the start means: no window. Source: Terms of your electricity supplier."
             }
           }
         }
@@ -114,12 +124,16 @@
         "data": {
           "import_entity": "Meter reading import",
           "export_entity": "Meter reading export",
+          "load_entity": "Meter reading house consumption (optional)",
+          "pv_entity": "Meter reading PV generation (optional)",
           "grid_import_kw": "Grid connection: maximum import power (0 = unlimited)",
           "grid_export_kw": "Grid connection: maximum export power (0 = unlimited)"
         },
         "data_description": {
           "import_entity": "Sensor with the cumulative grid import in kWh (meter reading, long-term statistics required).",
-          "export_entity": "Sensor with the cumulative grid export in kWh (meter reading, long-term statistics required)."
+          "export_entity": "Sensor with the cumulative grid export in kWh (meter reading, long-term statistics required).",
+          "load_entity": "Optional, only together with the PV generation: sensor with the cumulative house consumption in kWh (meter reading, long-term statistics required). Without both, your measured grid profile is used.",
+          "pv_entity": "Optional, only together with the house consumption: sensor with the cumulative PV generation in kWh (meter reading, long-term statistics required)."
         },
         "sections": {
           "hilfe": {
@@ -128,7 +142,7 @@
               "help": "Show this help expanded next time"
             },
             "data_description": {
-              "help": "**Meter reading import** – Why: Your measured grid import per hour is the basis of all savings. Enter: Meter reading of the grid import in kWh (only increases), with long-term statistics. Source: Your electricity meter or energy monitor in Home Assistant (energy dashboard).\n\n**Meter reading export** – Why: Your measured grid export per hour: surplus the battery can absorb. Enter: Meter reading of the grid export in kWh (only increases), with long-term statistics. Source: Your electricity meter or energy monitor in Home Assistant (energy dashboard).\n\n**Grid connection: maximum import power (0 = unlimited)** – Why: The battery together with the household must not draw more from the grid than the connection allows. Enter: kW; 0 = unlimited. Source: Main fuse (e.g. 3 × 35 A ≈ 24 kW) or grid connection contract.\n\n**Grid connection: maximum export power (0 = unlimited)** – Why: The battery must not export more to the grid than allowed. Enter: kW; 0 = unlimited. Source: Plant registration or requirement of the grid operator (possibly an export limit)."
+              "help": "**Meter reading import** – Why: Your measured grid import per hour is the basis of all savings. Enter: Meter reading of the grid import in kWh (only increases), with long-term statistics. Source: Your electricity meter or energy monitor in Home Assistant (energy dashboard).\n\n**Meter reading export** – Why: Your measured grid export per hour: surplus the battery can absorb. Enter: Meter reading of the grid export in kWh (only increases), with long-term statistics. Source: Your electricity meter or energy monitor in Home Assistant (energy dashboard).\n\n**Meter reading house consumption (optional)** – Why: With house consumption and PV generation your profile without any battery is reconstructed; existing batteries are then no longer counted twice and the benefit of an extension becomes realistic. Enter: Meter reading of the total house consumption in kWh (only increases), with long-term statistics; only together with the PV generation. Source: An energy meter or a template sensor that combines grid import, export, PV and battery flows into the house consumption.\n\n**Meter reading PV generation (optional)** – Why: Belongs to the house consumption so that the profile without storage can be built. Enter: Meter reading of the total PV generation in kWh (only increases), with long-term statistics. Source: Inverter or energy meter in Home Assistant.\n\n**Grid connection: maximum import power (0 = unlimited)** – Why: The battery together with the household must not draw more from the grid than the connection allows. Enter: kW; 0 = unlimited. Source: Main fuse (e.g. 3 × 35 A ≈ 24 kW) or grid connection contract.\n\n**Grid connection: maximum export power (0 = unlimited)** – Why: The battery must not export more to the grid than allowed. Enter: kW; 0 = unlimited. Source: Plant registration or requirement of the grid operator (possibly an export limit)."
             }
           }
         }
@@ -188,7 +202,9 @@
       "window_date_order": "The end date must not be before the start date.",
       "window_hour_range": "Hours out of range (start 0–23, end 1–24).",
       "window_hours_equal": "Start and end hour must not be equal.",
-      "window_overlap": "Overlaps with: {conflict}"
+      "window_overlap": "Overlaps with: {conflict}",
+      "load_pv_both": "Give house consumption and PV generation together: please fill in this field too, or clear both.",
+      "entity_duplicate": "This entity is already used for import, export or the other meter."
     }
   },
   "entity": {
@@ -239,6 +255,18 @@
       },
       "feedin": {
         "name": "Feed-in tariff"
+      },
+      "go_low": {
+        "name": "Window tariff: price inside the cheap window (gross)"
+      },
+      "go_high": {
+        "name": "Window tariff: price outside the window (gross)"
+      },
+      "go_from": {
+        "name": "Window tariff: window from hour"
+      },
+      "go_to": {
+        "name": "Window tariff: window until hour (exclusive)"
       },
       "eta_rt": {
         "name": "Storage efficiency (charge and discharge)"

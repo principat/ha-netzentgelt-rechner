@@ -1,6 +1,6 @@
 # 01 Fachliche Spezifikation
 
-Stand: 10.10.2026 · Status: Entwurf zur Umsetzung · Sprache: Deutsch
+Stand: 21.12.2026 · Status: Entwurf zur Umsetzung · Sprache: Deutsch
 
 ## 1 Zweck
 
@@ -9,6 +9,7 @@ Betreiber einer PV-Anlage mit Batteriespeicher in Deutschland wollen entscheiden
 1. Lohnt §14a EnWG **Modul 3** (zeitvariable Netzentgelte, nur zusammen mit Modul 1)?
 2. Lohnt ein **dynamischer Stromtarif** (Börsenpreis, Day-Ahead)?
 3. Lohnt die **Kombination** aus beidem?
+3a. Lohnt ein **Tarif mit günstigem Zeitfenster** (z. B. Octopus Go), allein und zusammen mit Modul 3?
 4. Lohnt eine **Speichererweiterung** (zusätzliche nutzbare Kapazität zu frei wählbaren Kosten) – jeweils unter 1–3?
 
 Die Integration beantwortet das **aus den eigenen gemessenen Daten** des Nutzers (Langzeitstatistik von
@@ -23,7 +24,9 @@ Ein Privathaushalt mit Home Assistant (inkl. Energie-Dashboard bzw. Langzeitstat
 - einer **PV-Anlage** (Einspeisung ins Netz, ggf. mit Einspeisevergütung),
 - mindestens einem **Batteriespeicher** mit einer **nutzbaren Speicherkapazität** (§3),
 - einem **Netzbezugs- und einem Einspeisezähler**, deren Energiewerte als Langzeitstatistik vorliegen,
-- optional einem Sensor mit dem **Börsenpreis** (Day-Ahead, netto) für die Szenarien mit dynamischem Tarif.
+- optional einem Sensor mit dem **Börsenpreis** (Day-Ahead, netto) für die Szenarien mit dynamischem Tarif,
+- optional einem **Hausverbrauchs-** und einem **PV-Erzeugungszähler** (Energie, Langzeitstatistik). Sie sind nötig,
+  wenn die vorhandenen Speicher bereits im Bezugs-/Einspeiseprofil stecken (§6a); sonst werden sie nicht gebraucht.
 
 Weitere Verbraucher (E-Auto, Wärmepumpe usw.) sind nicht gesondert modelliert; sie gehen über das
 gemessene Verbrauchsprofil ein. Ein intelligentes Messsystem (iMSys) ist Voraussetzung für Modul 3 in der
@@ -45,6 +48,11 @@ anhand des Preisblatts des eigenen Netzbetreibers und des eigenen Tarifs angepas
 | Nutzbare Speicherkapazität | Kapazität des Speichers in kWh, die tatsächlich nutzbar ist, also ohne Reserven und Herstellergrenzen (z. B. 15 kWh Brutto × 0,9) |
 | Passiv | Nur der Tarif ändert sich; das Verbrauchsprofil bleibt wie im Basiszeitraum |
 | Optimiert | Zusätzlich fährt der Speicher mit seiner nutzbaren Kapazität täglich preisoptimal |
+| Messprofil-Modus | Standard: Bezug und Einspeisung am Netzzähler sind das Profil, auf dem die Speicher optimiert werden (der vorhandene Speicher steckt darin schon, wird aber „oben drauf“ gerechnet) |
+| Hauslast-Modus | Mit Hausverbrauchs- und PV-Zähler: Das Profil wird **ohne jeden Speicher** rekonstruiert, die vorhandenen Speicher werden darauf simuliert (§6a) |
+| Hausverbrauch | Energie, die das Haus tatsächlich verbraucht, **ohne** Speicherladung und -entladung und ohne Speicherverluste (kWh-Zähler) |
+| PV-Erzeugung | Gesamte Erzeugung aller PV-Wechselrichter (kWh-Zähler) |
+| Profil ohne Speicher | Stundenprofil `last − pv` je Stunde; positiv = Bezug `imp0`, negativ = Einspeisung `exp0` |
 
 ## 4 Szenarien
 
@@ -57,10 +65,19 @@ Alle Ergebnisse sind **Ersparnis in € pro Jahr gegenüber dem heutigen Festpre
 | S2 | Modul 3 (inkl. Modul 1) | `e_fix + netz(Datum, Stunde) + umlagen`, plus `rebate`, minus `m3_base_delta` |
 | S3 | Dynamischer Tarif | `(spot + markup)·(1+MwSt) + st + umlagen`, minus `dyn_base` |
 | S4 | Kombination | `(spot + markup)·(1+MwSt) + netz(Datum, Stunde) + umlagen`, plus `rebate`, minus `dyn_base`, minus `m3_base_delta` |
+| S5 | Zeitfenster-Tarif (z. B. Octopus Go) **ohne** Modul 3 | `go(Stunde)`, Netzentgelt bleibt die Standardstufe (im Preis enthalten); keine Pauschale |
+| S6 | Zeitfenster-Tarif **mit** Modul 3 | `go(Stunde) − st + netz(Datum, Stunde)`, plus `rebate`, minus `m3_base_delta` |
 
 mit `e_fix = fixed − st − umlagen` (Energieanteil des heutigen Festpreises, brutto).
 
-Jedes der Szenarien S2–S4 wird in **drei Varianten** gerechnet:
+**Zeitfenster-Tarif (S5, S6).** `go(h)` = `go_low` in den Stunden des ganzjährig geltenden Fensters
+`[go_from, go_to)` (über Mitternacht, wenn `go_from > go_to`; bei `go_from = go_to` gibt es kein Fenster), sonst
+`go_high`. Beide Preise sind **Arbeitspreise brutto inklusive Netzentgelt (Standardstufe), Umlagen und Steuern**,
+wie `fixed`. In S6 wird der Unterschied zum Standardnetzentgelt bewertet: `− st + netz(Datum, Stunde)`, wie Modul 3 bei
+`fixed` (S2). Ein Grundpreisunterschied des Tarifs wird **nicht** berücksichtigt (0 €/Jahr, bewusste Vereinfachung);
+S5 hat keine Modul-1-Pauschale, S6 dieselbe Pauschale und denselben Zusatz-Grundpreis wie S2.
+
+Jedes der Szenarien S2–S6 wird in **drei Varianten** gerechnet:
 
 - **passiv**: gleiches Profil, nur Tarifänderung.
 - **mit Speicher**: plus tägliche Optimierung mit der nutzbaren Speicherkapazität `flex_kwh`.
@@ -68,6 +85,10 @@ Jedes der Szenarien S2–S4 wird in **drei Varianten** gerechnet:
 
 Abgeleitet: **Mehrwert der Erweiterung** = (mit Erweiterung) − (mit Speicher) und
 **Amortisation** = `invest / Mehrwert` in Jahren (nur wenn Mehrwert > 1 €/Jahr, sonst „lohnt nicht“).
+
+Im **Hauslast-Modus** (§6a) bleibt **passiv** unverändert; **mit Speicher** und **mit Erweiterung** bedeuten dort
+„alle Speicher werden preisoptimal gefahren“ im Vergleich zum heutigen Betrieb, und der Mehrwert der Erweiterung
+ist der Grenznutzen auf dem Profil ohne Speicher.
 
 ## 5 Preismodell (Einheiten und Formeln)
 
@@ -85,10 +106,12 @@ Abgeleitet: **Mehrwert der Erweiterung** = (mit Erweiterung) − (mit Speicher) 
 
 ## 6 Speicheroptimierung (fachliche Regeln)
 
-Je Tag und je Szenario mit bekannten Tagespreisen (Day-Ahead) und dem **tatsächlichen**
-Bezugs-/Einspeiseprofil des Tages als Rest nach dem vorhandenen System:
+Je **Kette aufeinanderfolgender Tage** (Punkt 5) und je Szenario mit bekannten Preisen (Day-Ahead) und dem
+**tatsächlichen** Bezugs-/Einspeiseprofil als Rest nach dem vorhandenen System:
 
-1. Der Speicher startet jeden Tag **leer**, der Endstand wird nicht bewertet.
+1. Der Speicher startet jede **Kette** leer. Der Füllstand am Ende eines Tages ist der Anfangsstand des nächsten
+   (**Tagesübergang**): Was um 23:55 im Speicher ist, steht um 00:05 zur Verfügung, und Laden im Niedertarif
+   vor Mitternacht (z. B. 23–5 Uhr) nutzt dem Folgetag. Der Endstand der **Kette** wird nicht bewertet.
 2. **Laden** darf aus Überschuss (zuerst, Opportunitätskosten = Einspeisevergütung der Stunde) und
    aus dem Netz (Kosten = Bezugspreis der Stunde). **Entladen** ersetzt zuerst Netzbezug; Rest geht
    ins Netz (Vergütung der Stunde).
@@ -103,13 +126,60 @@ Bezugs-/Einspeiseprofil des Tages als Rest nach dem vorhandenen System:
    gilt auf Stundenbasis (Mittelwert je Stunde); kurze Spitzen innerhalb der Stunde werden nicht abgebildet.
    Hintergrund: Ein großer Speicher mit hoher Leistung kann sonst Netzbezug oder Einspeisung verschieben,
    die der Anschluss (Hauptsicherung, Netzbetreiber-Vorgabe, Einspeisebegrenzung) gar nicht zulässt.
-5. Tage mit Netzbezug ≤ 0,5 kWh werden nicht optimiert (kein Nutzen, spart Rechenzeit).
-6. Das Ergebnis je Tag ist das **exakte Optimum** (Dynamische Programmierung); das Verfahren muss
-   gegen eine Vollenumeration für kleine Fälle identisch sein (AK-4).
+5. Eine **Kette** besteht aus Kalendertagen mit vollständigen Daten (§5), die ohne Lücke aufeinanderfolgen. Fehlt ein
+   Tag oder wird er verworfen (unvollständige Preise, §6a Datenlücken), beginnt danach eine neue Kette mit leerem
+   Speicher. Es werden keine Tage übersprungen (auch ein Tag ohne Netzbezug kann Überschuss einspeichern oder halten).
+6. Das Ergebnis je Kette ist das **exakte Optimum** (Dynamische Programmierung über alle Stunden der Kette, der
+   Füllstand wird über Mitternacht mitgeführt); das Verfahren muss gegen eine Vollenumeration für kleine Fälle
+   identisch sein (AK-4, AK-27).
 
-Bewusste Vereinfachungen (müssen im Dashboard sichtbar benannt sein): Preise des Tages sind im Voraus
-bekannt; keine Prognosefehler; vorhandener Speicherbetrieb ist im Basisprofil enthalten (der
-Speicher wird mit seiner nutzbaren Kapazität „oben drauf“ gerechnet); keine iMSys-/Steuerboxkosten.
+Bewusste Vereinfachungen (müssen im Dashboard sichtbar benannt sein): Die Preise und das Profil der **ganzen Kette**
+sind im Voraus bekannt (Vorwissen auch über mehrere Tage, nicht nur Day-Ahead; bei ≤ ~45 kWh Speicher gering, aber
+leicht optimistisch); keine Prognosefehler; im Messprofil-Modus ist der vorhandene Speicherbetrieb im Basisprofil enthalten (der
+Speicher wird mit seiner nutzbaren Kapazität „oben drauf“ gerechnet, was den Nutzen eines schon
+gut gefahrenen Speichers und der Erweiterung **unterschätzt**; mit Hauslast- und PV-Zähler entfällt das, §6a);
+keine iMSys-/Steuerboxkosten.
+
+## 6a Hauslast-Modus (Profil ohne Speicher)
+
+**Problem.** Bezug und Einspeisung am Netzzähler sind das Ergebnis aus Hausverbrauch, PV und dem **tatsächlichen**
+Betrieb der vorhandenen Speicher. Rechnet man auf diesem Rest einen Speicher noch einmal „oben drauf“, hat die
+Erweiterung kaum noch etwas zu tun, weil der vorhandene Speicher den teuren Bezug schon weggenommen hat. Der
+Mehrwert der Erweiterung und der Nutzen des Speichers werden dadurch **zu klein** ausgewiesen.
+
+**Verfahren.** Sind in der Einrichtung **Hausverbrauchs- und PV-Zähler** angegeben, wird je Stunde das Profil ohne
+Speicher gebildet und darauf optimiert:
+
+1. `n(h) = last(h) − pv(h)` (kWh in der Stunde), `imp0 = max(0, n)`, `exp0 = max(0, −n)`.
+2. Die Regeln aus §6 (Laden aus Überschuss zuerst, Entladen ersetzt Bezug, Wirkungsgrad, Leistung,
+   Netzanschluss, Tages-DP) gelten unverändert auf `imp0`/`exp0`. `flex_kwh`, `power_kw` und die Netzanschlusswerte
+   beschreiben dann die **Gesamtheit aller vorhandenen Speicher** (z. B. zwei Speicher: Summe der nutzbaren
+   Kapazitäten und Leistungen).
+3. Der gemessene Bezug `imp_m` und die gemessene Einspeisung `exp_m` am Netzzähler bleiben die Referenz für **heute**
+   (S0) und für **passiv**. Je Szenario `s` mit Bezugspreis `cb` und Vergütung `fi` ist
+   `G_real(s) = Σ imp_m·cb − Σ exp_m·fi` (heutiger Betrieb im Tarif `s`) und
+   `K0(s) = Σ imp0·cb − Σ exp0·fi` (ohne Speicher). Dann gilt, mit `opt(V)` = Optimierungsergebnis der Variante `V`
+   (≤ 0 = Gewinn):
+   - `speicher(s) = passiv(s) + G_real(s) − K0(s) − opt(flex)`
+   - `erweiterung(s) = passiv(s) + G_real(s) − K0(s) − opt(flex + extra)`
+   - `mehrwert(s) = opt(flex) − opt(flex + extra)` (≥ 0)
+4. **Im Messprofil-Modus ist `imp0 = imp_m`, `exp0 = exp_m`, also `G_real − K0 = 0`:** alle Ergebnisse sind
+   dann identisch zu denen vor dieser Funktion (Golden-Test, AK-5).
+5. **Datenlücken.** Fehlt für eine Stunde ein Verbrauchs- oder PV-Wert, oder ist der Stundenwert negativ
+   (Zählerreset, Messfehler), wird der **ganze Tag verworfen** (nicht mit 0 aufgefüllt, sonst entstünden
+   Scheineinspeisung oder Scheinbezug). Das übrige Verfahren (mindestens 200 vollständige Tage, Skalierung auf
+   365 Tage, §5) gilt unverändert.
+
+**Aussage der Ergebnisse im Hauslast-Modus.** „Mit Speicher“ ist der Wert, wenn **alle** vorhandenen Speicher
+perfekt (Vorwissen der Preise, §6) nach dem Szenario-Tarif gefahren würden, verglichen mit dem heutigen Betrieb.
+Er ist deshalb eine **Obergrenze**; ein schon gut gefahrener Speicher zeigt einen kleinen Zuwachs, ein auf
+Eigenverbrauch gefahrener einen großen. Der Mehrwert der Erweiterung ist ihr Grenznutzen auf dem Profil ohne
+Speicher und damit nicht mehr durch den heutigen Speicherbetrieb verfälscht.
+
+**Weitere Vereinfachungen in diesem Modus:** Stundenmittel (Saldierung von Verbrauch und PV innerhalb der Stunde, keine
+Spitzen); Verluste des PV-Wechselrichters stecken im Hausverbrauch, wenn dieser aus Bilanzzählern gebildet wird;
+Abregelung der PV (z. B. EEG-Begrenzung) ist nicht abgebildet; der Hausverbrauch enthält keine Speicherverluste
+(Standby, Wandlung).
 
 ## 7 Tarifzeiten Netzentgelt
 
@@ -175,6 +245,10 @@ Zeiten, die in keiner Tarifzeit liegen, gelten als **Standardstufe** (ST). Ein E
 | extra_power_kw | Zusätzliche Lade-/Entladeleistung durch die Erweiterung | kW | 7,2 | Beispiel; 0, wenn die Erweiterung am selben Wechselrichter hängt |
 | grid_import_kw | Netzanschluss: maximale Bezugsleistung | kW | 0 (unbegrenzt) | Nutzerangabe (Hauptsicherung, Anschlussvertrag) |
 | grid_export_kw | Netzanschluss: maximale Einspeiseleistung | kW | 0 (unbegrenzt) | Nutzerangabe (Netzbetreiber, ggf. Einspeisebegrenzung) |
+| go_low | Zeitfenster-Tarif: Preis im günstigen Fenster (brutto) | ct/kWh | 20,0 | **Platzhalter**; Wert des eigenen Tarifs eintragen |
+| go_high | Zeitfenster-Tarif: Preis außerhalb des Fensters (brutto) | ct/kWh | 34,1 | **Platzhalter** (gleich `fixed`); eintragen |
+| go_from | Zeitfenster-Tarif: Fenster ab Stunde | Stunde (0–23) | 0 | **Platzhalter**, ganzjährig |
+| go_to | Zeitfenster-Tarif: Fenster bis Stunde (ausschließlich) | Stunde (0–24) | 5 | **Platzhalter**, ganzjährig |
 | wear | Verschleiß | ct/kWh | 0 | Annahme |
 | invest | Kosten Erweiterung | € | 1500 | Beispiel; eigene Kosten eintragen |
 | tarifzeiten | Liste der HT-/NT-Tarifzeiten | Liste (Optionsdialog) | siehe §7 | Annahme |
@@ -203,14 +277,21 @@ müssen; der geübte Nutzer soll nicht gestört werden und keinen Platz verliere
   aufklappbaren Hilfe-Symbole je Feld; deshalb der eingeklappte Block.
 - Die Hilfetexte sind Deutsch und Englisch verfügbar.
 
-Datenquellen (konfigurierbar im Einrichtungsdialog): Bezugszähler, Einspeisezähler, Börsenpreis-Sensor.
+Datenquellen (konfigurierbar im Einrichtungsdialog): Bezugszähler, Einspeisezähler, Börsenpreis-Sensor sowie
+**optional** Hausverbrauchszähler und PV-Erzeugungszähler (Hauslast-Modus, §6a; nur zusammen). Die beiden optionalen
+Sensoren gehören zum Thema „Netzanschluss“ und sind im Einrichtungsdialog nicht vorbelegt. Alle Energiesensoren
+dürfen in Wh, kWh oder MWh geführt werden; die Rechnung normiert auf kWh.
+
+Wer keinen Hausverbrauchssensor hat, kann ihn aus Bilanzzählern bilden (Netzbezug − Einspeisung + PV +
+Speicherentladung − Speicherladung, je Speicher); ein Beispiel (Template-Sensor) steht in `examples/{de,en}/`.
 
 ## 9 Ausgaben
 
 1. **Sensor „Netzentgelt Modul 3“**: Zustand = aktueller Preis (ct/kWh brutto); Attribute `stufe`,
    `quartal`, `preise`, `zeitplan` (Liste der Tarifzeiten), `data` (Verlauf heute+morgen).
 2. **Sensor „Wirtschaftlichkeit“**: Zustand = Status (`nicht_berechnet`, `rechnet`, `fertig`, `fehler`);
-   Attribute `berechnet_am`, `basis`, `szenarien`, `annahmen`, `fehler`.
+   Attribute `berechnet_am`, `basis`, `szenarien`, `annahmen`, `fehler`. `basis` nennt zusätzlich den `modus`
+   (`messprofil` oder `hauslast`) und im Hauslast-Modus `verbrauch_kwh` und `pv_kwh` (Jahreswerte, hochgerechnet).
 3. **Zahlen-Entitäten** für alle Zahleneingaben (§8) und der **Optionsdialog** für die Tarifzeiten (§7), **Button** „Neu berechnen“.
 4. Ein mitgeliefertes **Dashboard-Beispiel** (YAML im Repo) mit: Tabelle der Szenarien, Balkendiagramm,
    Eingabekarte, Preisverlauf des Netzentgelts.
@@ -294,6 +375,32 @@ Deutsch/Englisch hinaus; kein Kopieren oder Vergleichen von Instanzen in der Obe
 - **AK-23** Der Schalter „Hilfe beim nächsten Öffnen aufgeklappt anzeigen“ wirkt in allen Themen gleich: eingeschaltet
   und mit „OK“ bestätigt, öffnet jedes Thema den Hilfeblock aufgeklappt, ausgeschaltet eingeklappt; die Einstellung
   übersteht einen Neustart und ist keine Entität.
+- **AK-24** Hausverbrauchs- und PV-Zähler sind **optional** und nur **zusammen** angebbar (Einrichtung und Thema
+  „Netzanschluss“, nicht vorbelegt). Nur einer von beiden → lokalisierte Meldung am Feld; nicht vorhandene Entität
+  → Meldung wie AK-11; Änderung lädt die Instanz neu. Ohne beide ist das Verhalten **identisch** zu vorher (Golden-
+  Test AK-5, Modus `messprofil`). Beide Sensoren haben Detailhilfe (AK-18) in Deutsch und Englisch.
+- **AK-25** Rechenkern im Hauslast-Modus (§6a): (a) entspricht `last − pv` dem gemessenen Netzprofil (kein Speicher
+  vorhanden), sind alle Ergebnisse **identisch** zum Messprofil-Modus; (b) Golden-Test auf einem synthetischen Jahr
+  mit simuliertem Bestandsspeicher (Toleranz ±0,01 €); (c) `erweiterung ≥ speicher` und `mehrwert ≥ 0`; (d) die
+  Tages-DP stimmt weiter mit der Vollenumeration überein (AK-4) auf `imp0`/`exp0`.
+- **AK-26** Datenlücken im Hauslast-Modus: Ein Tag mit fehlendem oder negativem Stundenwert bei Verbrauch oder PV
+  wird verworfen, nicht mit 0 aufgefüllt. Bleiben weniger als 200 Tage, ist der Status `fehler` mit einer Meldung,
+  die Verbrauchs-/PV-Sensor und die Anzahl brauchbarer Tage nennt (Log: eine WARNING-Zeile, AK-8). `basis` enthält
+  `modus`, `verbrauch_kwh`, `pv_kwh`.
+- **AK-27** Tagesübergang (§6, 1 und 5): (a) Eine Kette aus **einem** Tag ergibt exakt das bisherige Tagesergebnis
+  (Start leer, Ende frei); (b) in einem Beispiel mit NT 23–5 Uhr liefert das Laden vor Mitternacht dem Folgetag
+  Nutzen, und die Ersparnis ist **nicht kleiner** als bei Neustart je Tag mit leerem Speicher; (c) ein fehlender oder
+  verworfener Tag trennt zwei Ketten (der Speicher startet danach leer); (d) die Ketten-DP stimmt in ≥ 1000 zufälligen
+  kleinen Fällen mit zwei bis drei Tagen mit der Vollenumeration überein (auch mit Netzanschlussbegrenzung); (e) die
+  Rechenzeit (AK-7) bleibt im selben Rahmen. Die Golden-Werte (AK-5) werden dafür **bewusst** neu erzeugt und im PR
+  begründet.
+- **AK-28** Zeitfenster-Tarif (§4 S5/S6): (a) Der Bezugspreis ist `go_low` in den Stunden des Fensters (auch über
+  Mitternacht, z. B. 22 bis 6) und sonst `go_high`; `go_from = go_to` ergibt überall `go_high`. (b) S6 ist
+  `go(h) − st + netz(h)` (Netzentgelt-Stufe der Tarifzeit), S5 ist `go(h)`. (c) Mit `go_low = go_high = fixed` ist S5
+  **passiv** 0 €; S6 passiv entspricht S2 (Modul 3 gegenüber `fixed`). (d) Beide Szenarien laufen durch dieselbe
+  Speicheroptimierung (AK-4, AK-27) und liefern `passiv`, `speicher`, `erweiterung`, `mehrwert`, `amortisation_jahre`;
+  die Schlüssel in den Attributen heißen `go` und `go_modul3`. (e) Die vier Eingaben sind Zahlenentitäten und im Thema
+  „Strompreis und Tarife“ mit Detailhilfe (AK-18) in Deutsch und Englisch.
 - **AK-12** Deutsche Oberfläche; alle Texte übersetzbar (`translations/de.json`, `en.json`).
 
 ## 12 Offene Fragen (vor/bei Umsetzung klären)
@@ -309,3 +416,9 @@ Deutsch/Englisch hinaus; kein Kopieren oder Vergleichen von Instanzen in der Obe
   vergleichen? (Dann zusätzliche Kennzahlen.)
 - **F-9** Soll später auch eine Begrenzung nach §14a (z. B. Dimmung steuerbarer Verbrauchseinrichtungen auf
   4,2 kW) modelliert werden? Heute: nein, nur Netzanschlussleistung (§6 4a).
+- **F-10** Mindestanzahl Tage im Hauslast-Modus: Ein neu angelegter Hausverbrauchssensor hat zunächst wenig
+  Historie (der Autor: seit 01.08.2026 sauber). Vorschlag: bei 200 bleiben und nach Statistik-Rückfüllung rechnen;
+  Alternative: konfigurierbare Mindesttage mit Warnung „saisonal verzerrt“. **Entscheidung offen.**
+- **F-11** Soll der Wert „mit Speicher“ im Hauslast-Modus zusätzlich als „heutiger Betrieb vs. Optimum“ (Differenz
+  zum tatsächlichen Betrieb) beschriftet werden, um die Obergrenze deutlich zu machen? Vorschlag: ja, im
+  Dashboard-Beispiel und in der README.

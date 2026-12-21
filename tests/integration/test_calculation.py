@@ -20,8 +20,8 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 
 from custom_components.netzentgelt_rechner.calc import day_stages
 from custom_components.netzentgelt_rechner.const import DOMAIN
+from custom_components.netzentgelt_rechner.data import Statistics, period
 from custom_components.netzentgelt_rechner.data import async_load_statistics as load_statistics
-from custom_components.netzentgelt_rechner.data import period
 from custom_components.netzentgelt_rechner.hub import Hub
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -89,7 +89,7 @@ async def test_too_few_days_give_error_status(hass: HomeAssistant, entry, caplog
     hub: Hub = entry.runtime_data
     with patch(
         "custom_components.netzentgelt_rechner.hub.async_load_statistics",
-        return_value=({}, {}, {}),
+        return_value=Statistics({}, {}, {}),
     ):
         await hub.async_calculate()
     assert hub.status == "fehler"
@@ -148,7 +148,14 @@ async def test_full_calculation_and_event_loop_latency(hass: HomeAssistant, entr
     assert worst < 0.1, spikes  # AK-7: <50 ms target, CI tolerance 100 ms
     attrs = hass.states.get(unique_entity_id(hass, "sensor", "wirtschaftlichkeit")).attributes
     assert attrs["basis"]["tage"] in (365, 366)
-    assert set(attrs["szenarien"]) == {"modul1", "modul3", "dynamisch", "kombination"}
+    assert set(attrs["szenarien"]) == {
+        "modul1",
+        "modul3",
+        "dynamisch",
+        "kombination",
+        "go",
+        "go_modul3",
+    }
     assert attrs["szenarien"]["modul1"] == {"passiv": 162.91}
     assert attrs["annahmen"]["nt"] == 4.41
     assert attrs["fehler"] is None

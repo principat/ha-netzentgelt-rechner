@@ -123,12 +123,14 @@ Zustände: `nicht_berechnet` | `rechnet` | `fertig` | `fehler`.
 {
   "berechnet_am": "2026-10-11T03:30:12+02:00",
   "dauer_s": 7.4,
-  "basis": {"von": "2025-10-01", "bis": "2026-09-30", "tage": 365,
+  "basis": {"von": "2025-10-01", "bis": "2026-09-30", "tage": 365, "modus": "messprofil",
             "bezug_kwh": 5312.3, "einspeisung_kwh": 10234.0, "boersenmittel_ct": 11.2},
   "szenarien": {
     "modul1":      {"passiv": 162.9},
     "modul3":      {"passiv": 0, "speicher": 0, "erweiterung": 0, "mehrwert": 0, "amortisation_jahre": null},
     "dynamisch":   {"…": 0},
+    "go":          {"…": 0},          // Zeitfenster-Tarif ohne Modul 3 (AK-28)
+    "go_modul3":   {"…": 0},          // Zeitfenster-Tarif mit Modul 3
     "kombination": {"…": 0}
   },
   "annahmen": {"fixed": 34.1, "…": "…"},
@@ -136,6 +138,8 @@ Zustände: `nicht_berechnet` | `rechnet` | `fertig` | `fehler`.
 }
 ```
 Werte auf 2 Nachkommastellen; `amortisation_jahre = null` wenn Mehrwert ≤ 1 €/Jahr.
+`basis.modus` ∈ `messprofil | hauslast`; im Hauslast-Modus zusätzlich `verbrauch_kwh` und `pv_kwh` (auf 365 Tage
+skaliert, wie `bezug_kwh`), `bezug_kwh`/`einspeisung_kwh` bleiben die **gemessenen** Netzwerte.
 
 ## 5 Datenzugriff (Recorder)
 
@@ -147,11 +151,19 @@ rows = await get_instance(hass).async_add_executor_job(
     statistics_during_period, hass, start_utc, end_utc, {id1, id2}, "hour", None, {"change"}
 )
 ```
+- `async_load_statistics(…, load_id="", pv_id="")` liefert ein `Statistics`-Tupel `(imp, exp, spot, load, pv)`; `load`/`pv` sind
+  `None` im Messprofil-Modus.
 - Zeitraum: letzte 12 **volle lokale Monate** (`[1. des Monats vor 12 Monaten, 1. des aktuellen Monats)`).
 - Bezug/Einspeisung: Typ `change` (Zähler `total_increasing`), Preis: Typ `mean`. `start` ist je nach
   HA-Version Sekunden (float) – im Test gegen die gepinnte Version prüfen und in **einer** Funktion
   normalisieren (`_ts(row)`).
 - `None`-Werte → 0 (Verbrauch) bzw. Stunde überspringen (Preis). Negative `change` (Zählerreset) → 0.
+- **Hauslast-Modus (AK-24..26):** Sind `load_entity` und `pv_entity` gesetzt, werden sie wie Bezug/Einspeisung als
+  Typ `change` geladen (eigener Aufruf, gleicher Executor). **Alle** Energiereihen (Bezug, Einspeisung, Verbrauch, PV)
+  werden mit `units={"energy": "kWh"}` abgefragt (Wh/MWh-Sensoren werden normiert). Fehlt die Statistik eines Sensors
+  ganz → `CalcError("Keine Langzeitstatistik für Hausverbrauch (…) vorhanden.")` (bzw. „PV-Erzeugung“). Für diese
+  beiden Reihen gilt **nicht** „`None`/negativ → 0“, sondern: Lücke (`None`, fehlende Stunde, negativer Wert) →
+  Tag wird verworfen (§7 `build_days`).
 - Tag gilt als vollständig, wenn 23, 24 oder 25 Stunden mit Preis vorliegen (Zeitumstellung).
 - Lokale Zeit: `zoneinfo.ZoneInfo(hass.config.time_zone)`.
 - **Nie** direkt auf die Datenbank zugreifen (egal ob SQLite, MariaDB oder PostgreSQL; Last, Backend-Unabhängigkeit),
@@ -162,7 +174,9 @@ rows = await get_instance(hass).async_add_executor_job(
 - `Hub.async_calculate()`: `asyncio.Lock` (nicht blockierend: `if lock.locked(): return`), Status
   `rechnet`, danach `fertig`/`fehler`; immer im `finally` speichern und Dispatcher feuern.
 - Datenabruf im Recorder-Executor (siehe §5), Rechnung in `hass.async_add_executor_job(calc.evaluate, …)`.
-- `calc.evaluate(days, params, *, pause=None)` ruft nach jeder Tagesoptimierung (je Szenario und Speichergröße) und nach jedem Tag `pause()` auf; der Hub übergibt
+- `calc.evaluate(days, params, *, pause=None)` reicht `pause` an `dp_day` weiter, das es **alle 24 Stunden** der
+  Rückwärtsschleife aufruft (die DP läuft je Kette über bis zu ein Jahr, nicht mehr je Tag), außerdem nach jeder
+  Kette/Variante und nach jedem Tag der Summenbildung; der Hub übergibt
   `lambda: time.sleep(0.002)`. Dadurch gibt der Thread die GIL regelmäßig frei; Ziel: Event-Loop-
   Verzögerung < 50 ms (E2E-Messung).
 - Keine Berechnung unmittelbar beim Start: `async_at_started` + `async_call_later(300)`; nur falls
@@ -190,8 +204,9 @@ Das Verfahren ist gegen eine Vollenumeration verifiziert (`tests/unit/test_dp_br
 ```python
 def stage(windows: Sequence[TariffWindow], day: date, hour: int) -> str            # 'N'|'S'|'H'
 def import_price(scenario: str, p: Params, windows, day: date, hour: int, spot: float) -> float
-def build_days(imp, exp, price, tz) -> dict[date, list[Hour]]                 # nur vollständige Tage
-def dp_day(cbuy, fi, imp, exp, cap_kwh, p: Params) -> float                   # ≤ 0 = Gewinn
+def build_days(imp, exp, price, tz, *, load=None, pv=None) -> dict[date, list[Hour]]   # nur vollständige Tage
+def chains(days: Mapping[date, Sequence[Hour]]) -> list[list[date]]        # Ketten aufeinanderfolgender Tage, sortiert
+def dp_day(cbuy, fi, imp, exp, cap_kwh, p: Params, *, power_kw=None, pause=None) -> float  # ≤ 0 = Gewinn
 def evaluate(days, p: Params, windows, *, ref_year: int, pause=None) -> Result   # day → project_day(day, ref_year)
 def slots(now_local: datetime, p: Params, windows) -> list[Slot]              # Netzentgelt-Verlauf
 ```
@@ -199,9 +214,24 @@ def slots(now_local: datetime, p: Params, windows) -> list[Slot]              # 
 Regeln:
 - Preisformeln exakt wie Fach-Spec §4/§5. `netz(q,h)` über `stage` + `fees.price`.
 - `dp_day`: Rückwärtsinduktion über Füllstände `0..n` (Raster `step=1 kWh`), Aktionen
-  `k ∈ [-kd, kc]`; Kosten je Stunde und Aktion vorab tabellieren; Laden: `bus = k·q/η`,
+  `k ∈ [-kd, kc]`; Kosten je Stunde und Aktion **in der Rückwärtsschleife je Stunde** tabellieren (nicht vorab für die
+  ganze Kette, Speicher bleibt O(n)); Laden: `bus = k·q/η`,
   `ab = min(exp, bus)`, Kosten `(bus-ab)·cbuy + ab·fi + wear·k·q`; Entladen: `d = |k|·q·η`,
-  `use = min(d, imp)`, Kosten `−use·cbuy − (d−use)·fi + wear·|k|·q`. Rückgabe `V[0][0]`.
+  `use = min(d, imp)`, Kosten `−use·cbuy − (d−use)·fi + wear·|k|·q`. Rückgabe `V[0][0]` (Start leer, Ende frei).
+  Die Funktion ist **längenunabhängig**: Übergeben werden die aneinandergehängten Stundenlisten einer Kette (AK-27),
+  `len(cbuy)` kann also 24 bis ~8800 sein. Das Ergebnis eines einzelnen Tages (Kette der Länge 1) ist identisch zu
+  vorher.
+- **Zeitfenster-Tarif (AK-28):** `SCENARIOS = (modul3, dynamisch, kombination, go, go_modul3)`. `go_window(p, hour)`:
+  `from < to` → `from <= h < to`; `from > to` → `h >= from or h < to`; gleich → `False`. `go_price = go_low` im
+  Fenster, sonst `go_high` (ct → €, `_CT_KEYS`). `_scenario_price("go", …) = go_price`, `("go_modul3", …) = go_price − st +
+  netz`. `Params` bekommt `go_low`, `go_high`, `go_from`, `go_to`; die Szenarien brauchen dafür die Stunde, deshalb
+  bekommt `_scenario_price` den Parameter `hour`. Basiswerte: `go: 0`, `go_modul3: rebate − m3_base_delta`.
+  Die Eingaben sind `NUMBER_PARAMS`, im Thema `tarife`.
+- **Ketten (AK-27):** `chains(days)` sortiert die Tage und gruppiert sie in Läufe mit `d[i+1] = d[i] + 1 Tag`
+  (Kalenderdatum, an Zeitumstellungstagen 23/25 Stunden). `evaluate` bildet je Kette, Szenario und Variante
+  (`flex`, `flex + extra`) die aneinandergehängten Listen `cb`, `fi`, `imp0`, `exp0` und ruft `dp_day` **einmal** auf;
+  die Teilergebnisse werden je Szenario/Variante über alle Ketten summiert. Die Zuordnung der Tarifzeiten zu
+  `ref_year` (AK-16) bleibt je Tag; nur die Füllstandskette folgt den echten Kalenderdaten.
 - **Netzanschluss (AK-19):** `Params.grid_import_kw`/`grid_export_kw` (0 = unbegrenzt). Eine Aktion ist je Stunde nur
   zulässig, wenn beim Laden `bus − ab ≤ max(0, grid_import_kw·1 h − imp)` und beim Entladen
   `d − use ≤ max(0, grid_export_kw·1 h − exp)` gilt; unzulässige Aktionen erhalten Kosten `inf`, `k = 0` ist immer
@@ -215,9 +245,25 @@ Regeln:
   `power_kw = c_rate·flex_kwh`, `extra_power_kw = c_rate·extra_kwh` (jeweils gespeicherte oder Standardwerte); `c_rate`
   entfällt. Die Entität `number.*_c_rate` wird beim Setup aus der Registry entfernt.
 - `fi = feedin` falls `spot ≥ 0`, sonst 0.
-- Tage mit `Σimp ≤ 0.5` überspringen. Skalierung `365/Anzahl_Tage`.
-- **Bekannte Eigenschaft**: Ergebnis hängt nur über `imp/exp` vom vorhandenen System ab; kein
-  Zustand zwischen Tagen.
+- Es werden **keine** Tage übersprungen (frühere Regel `Σimp ≤ 0.5` entfällt: ein Tag ohne Bezug kann Überschuss
+  einspeichern oder Energie halten). Skalierung `365/Anzahl_Tage`.
+- **Hauslast-Modus (AK-25, AK-26; Fach-Spec §6a):**
+  - `Hour(h, imp, exp, spot, imp0=None, exp0=None)`; `imp0`/`exp0` = Profil ohne Speicher. Bei `None` gilt
+    `imp0 = imp`, `exp0 = exp` (Messprofil-Modus, Rechenweg bit-identisch zu vorher).
+  - `build_days(…, load, pv)`: beide gesetzt → je Stunde mit Preis: Fehlt `load[ts]` oder `pv[ts]`, ist es `None`/nicht
+    endlich oder `< 0` → der **ganze Tag** wird verworfen (kein Auffüllen mit 0). Sonst `n = load − pv`,
+    `imp0 = max(0, n)`, `exp0 = max(0, −n)`; `imp`/`exp` bleiben die gemessenen Netzwerte (wie bisher bereinigt).
+    Nur eines von beiden gesetzt → `ValueError` (Programmierfehler; die UI verhindert es, AK-24).
+  - `dp_day` bleibt bis auf den Parameter `pause` **unverändert**; `evaluate` ruft es mit den Ketten aus `imp0`/`exp0` auf.
+  - `evaluate`: je Tag und Szenario `s` zusätzlich `gap += Σ(imp·cb − exp·fi) − Σ(imp0·cb − exp0·fi)` (im
+    Messprofil-Modus ist `gap == 0.0` exakt, weil `imp0 is imp`). Ergebnis: `speicher = passiv + (gap + flex)·scale`, `erweiterung = passiv + (gap + ext)·scale`,
+    `mehrwert = (ext − flex)·scale` (unverändert); `acc` hat dafür den Schlüssel `s + "_gap"`. `Result.basis` bekommt
+    `modus`, im Hauslast-Modus `verbrauch_kwh = Σ(load)·scale`, `pv_kwh = Σ(pv)·scale`.
+  - Rechenzeit: Die Zahl der DP-Schritte (Stunden × Füllstände × Aktionen) ist wie bei der Tagesrechnung; neu sind nur
+    Verkettung und Zeitumstellung. Der Hauslast-Modus ändert nur die Eingangsprofile. E2E-3 misst nach (AK-7).
+- **Bekannte Eigenschaft**: Ergebnis hängt im Messprofil-Modus nur über `imp/exp` vom vorhandenen System ab, im
+  Hauslast-Modus über `imp0/exp0` und den Betrieb des Bestandsspeichers (`gap`); der Füllstand wird innerhalb einer
+  Kette über Mitternacht mitgeführt, zwischen Ketten nicht.
 
 ## 8 Config Flow
 
@@ -238,7 +284,16 @@ Regeln:
 - **Themen-Formulare (AK-18):** je Thema ein Schritt (`netzentgelt`, `tarife`, `speicher`, `anschluss`) mit einer
   `section` `hilfe` (**eingeklappt**, `{"collapsed": True}`) und darunter den Feldern des Themas: `NumberSelector`
   (Min/Max/Schritt/Einheit aus `NUMBER_PARAMS`, Box, aktueller Wert als Vorgabe); `tarife` zusätzlich `price_entity`,
-  `anschluss` zusätzlich `import_entity`, `export_entity` (`EntitySelector`, aktueller Wert, Prüfung wie AK-11).
+  `anschluss` zusätzlich `import_entity`, `export_entity` (`EntitySelector`, aktueller Wert, Prüfung wie AK-11) sowie die
+  **optionalen** `load_entity` (Hausverbrauch) und `pv_entity` (PV-Erzeugung) (`EntitySelector(domain="sensor")`,
+  `vol.Optional`, ohne Vorbelegung; leer = nicht gesetzt). Serverseitige Validierung (AK-24): genau eines von beiden
+  gesetzt → Fehler `load_pv_both` am **leeren** Feld; Entität existiert nicht (Zustandsautomat oder
+  Statistik-Metadaten) → `entity_not_found` am Feld; dieselbe Entität für Verbrauch/PV wie für Bezug/Einspeisung →
+  `entity_duplicate`. Auch die Einrichtung (`user`) hat die beiden Felder (optional, am Ende des Formulars, nicht vorbelegt; bei bestehendem Wert nur `suggested_value`, damit sie sich leeren lassen);
+  ein geleertes Feld wird in den Optionen als `""` gespeichert und überschreibt so die Einrichtungsdaten;
+  Konstanten `CONF_LOAD = "load_entity"`, `CONF_PV = "pv_entity"`, `TOPIC_SOURCES["anschluss"]` erweitert um beide.
+  Im Hub: `hub.sources` bleibt das Tripel (Bezug, Einspeisung, Preis), neu `hub.profile_sources -> tuple[str, str] | None`
+  (None = Messprofil-Modus); Schreiben in die Entry-Optionen nur, wenn sich ein Sensor ändert (→ Neuladen wie bisher).
   Ändert sich ein Sensor, werden die Entry-Optionen geschrieben (`async_create_entry` → Neuladen) und die Zahlen vorher
   gesetzt; sonst nur `hub.async_set_params` und zurück ins Menü (kein Neuladen). Die Gruppe `hilfe` enthält ein einziges reines Anzeigefeld `help` (`BooleanSelector`, optional,
   nie gespeichert), dessen `data_description` den Markdown-Hilfetext trägt: je Thema eine Überschrift (`### …`) und je Feld
@@ -256,10 +311,12 @@ Regeln:
 ## 9 Fehlerbehandlung und Logging
 
 - Erwartbare Fehler (keine Statistik, < 200 Tage, Preise fehlen) → `fehler` + Klartext in Attribut
-  `fehler`, Log WARNING einzeilig, **kein** Traceback.
+  `fehler`, Log WARNING einzeilig, **kein** Traceback. Im Hauslast-Modus nennt die Meldung bei zu wenigen Tagen
+  die Ursache: „Nur n Tage mit Preisen, Verbrauch und PV-Erzeugung vorhanden, nötig sind 200.“ (AK-26).
 - Unerwartete Fehler → `_LOGGER.exception`, Status `fehler`, Meldung „Interner Fehler, siehe Log“.
 - Logger `custom_components.netzentgelt_rechner`; DEBUG: Dauer je Phase, Anzahl Tage/Zeilen.
-- Diagnostics-Platform (`diagnostics.py`): Parameter, Status, Basisdaten (keine Verbrauchsreihen).
+- Diagnostics-Platform (`diagnostics.py`): Parameter, Status, Basisdaten (keine Verbrauchsreihen); die Entity-IDs
+  der optionalen Sensoren stehen zusätzlich unter `profile_sources` (`null` im Messprofil-Modus).
 
 ## 9a Kompatibilität und Stolpersteine
 

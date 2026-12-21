@@ -22,6 +22,10 @@ UI_DEFAULTS: dict[str, float] = {
     "extra_kwh": 14.4,
     "power_kw": 6.75,  # 0.5 C x 13.5 kWh (former c_rate default)
     "extra_power_kw": 7.2,  # 0.5 C x 14.4 kWh
+    "go_low": 20.0,
+    "go_high": 34.1,
+    "go_from": 0.0,
+    "go_to": 5.0,
     "grid_import_kw": 0.0,
     "grid_export_kw": 0.0,
     "wear": 0.0,
