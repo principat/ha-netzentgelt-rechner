@@ -39,8 +39,8 @@ automatisierten Test belegt. Tests referenzieren das AK im Kommentar (`# AK-4`).
   mit simuliertem Bestandsspeicher (Eigenverbrauchsbetrieb), daraus abgeleitet Netzprofil und `load`/`pv`; erwartete
   Zahlen von Hand/Prototyp, ±0,01 €. (3) *Invarianten:* `erweiterung ≥ speicher`, `mehrwert ≥ 0`; ohne Speicher
   (`flex_kwh = extra_kwh = 0`) ist `speicher == erweiterung == passiv + gap·scale`.
-  (4) *Datenlücken:* fehlende Stunde, `None`, `NaN`, negativer Wert bei `load` **oder** `pv` → Tag verworfen,
-  nicht mit 0 aufgefüllt; weniger als 200 Tage → `CalcError` mit Meldung zu Verbrauch/PV. (5) *Brute-Force:*
+  (4) *Datenlücken:* fehlende Stunde, `None`, `NaN`, `inf` bei `load` **oder** `pv` → Tag verworfen,
+  nicht mit 0 aufgefüllt; negativer Wert → 0, Tag bleibt; weniger als 200 Tage → `CalcError` mit Meldung zu Verbrauch/PV. (5) *Brute-Force:*
   `test_dp_bruteforce.py` zusätzlich auf `imp0/exp0` (AK-4, AK-25d). (6) nur `load` oder nur `pv` → `ValueError`.
 - Abdeckung `calc/` ≥ 95 % Zweige (`--cov-branch`, Gate in CI).
 

@@ -162,8 +162,8 @@ rows = await get_instance(hass).async_add_executor_job(
   Typ `change` geladen (eigener Aufruf, gleicher Executor). **Alle** Energiereihen (Bezug, Einspeisung, Verbrauch, PV)
   werden mit `units={"energy": "kWh"}` abgefragt (Wh/MWh-Sensoren werden normiert). Fehlt die Statistik eines Sensors
   ganz → `CalcError("Keine Langzeitstatistik für Hausverbrauch (…) vorhanden.")` (bzw. „PV-Erzeugung“). Für diese
-  beiden Reihen gilt **nicht** „`None`/negativ → 0“, sondern: Lücke (`None`, fehlende Stunde, negativer Wert) →
-  Tag wird verworfen (§7 `build_days`).
+  beiden Reihen gilt für `None`, fehlende Stunde und nicht endliche Werte **nicht** „→ 0“, sondern: Lücke →
+  Tag wird verworfen (§7 `build_days`). Ein negativer Wert wird wie bei Bezug/Einspeisung auf 0 gesetzt.
 - Tag gilt als vollständig, wenn 23, 24 oder 25 Stunden mit Preis vorliegen (Zeitumstellung).
 - Lokale Zeit: `zoneinfo.ZoneInfo(hass.config.time_zone)`.
 - **Nie** direkt auf die Datenbank zugreifen (egal ob SQLite, MariaDB oder PostgreSQL; Last, Backend-Unabhängigkeit),

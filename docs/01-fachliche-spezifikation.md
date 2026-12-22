@@ -165,9 +165,10 @@ Speicher gebildet und darauf optimiert:
    - `mehrwert(s) = opt(flex) − opt(flex + extra)` (≥ 0)
 4. **Im Messprofil-Modus ist `imp0 = imp_m`, `exp0 = exp_m`, also `G_real − K0 = 0`:** alle Ergebnisse sind
    dann identisch zu denen vor dieser Funktion (Golden-Test, AK-5).
-5. **Datenlücken.** Fehlt für eine Stunde ein Verbrauchs- oder PV-Wert, oder ist der Stundenwert negativ
-   (Zählerreset, Messfehler), wird der **ganze Tag verworfen** (nicht mit 0 aufgefüllt, sonst entstünden
-   Scheineinspeisung oder Scheinbezug). Das übrige Verfahren (mindestens 200 vollständige Tage, Skalierung auf
+5. **Datenlücken.** Fehlt für eine Stunde ein Verbrauchs- oder PV-Wert (oder ist er `NaN`/unendlich), wird der
+   **ganze Tag verworfen** (nicht mit 0 aufgefüllt, sonst entstünden Scheineinspeisung oder Scheinbezug).
+   **Negative** Stundenwerte (Zählerreset, zeitversetzt aktualisierte Quellzähler eines Template-Summensensors)
+   werden wie bei Bezug und Einspeisung auf **0** gesetzt; der Tag bleibt erhalten. Das übrige Verfahren (mindestens 200 vollständige Tage, Skalierung auf
    365 Tage, §5) gilt unverändert.
 
 **Aussage der Ergebnisse im Hauslast-Modus.** „Mit Speicher“ ist der Wert, wenn **alle** vorhandenen Speicher
@@ -383,8 +384,8 @@ Deutsch/Englisch hinaus; kein Kopieren oder Vergleichen von Instanzen in der Obe
   vorhanden), sind alle Ergebnisse **identisch** zum Messprofil-Modus; (b) Golden-Test auf einem synthetischen Jahr
   mit simuliertem Bestandsspeicher (Toleranz ±0,01 €); (c) `erweiterung ≥ speicher` und `mehrwert ≥ 0`; (d) die
   Tages-DP stimmt weiter mit der Vollenumeration überein (AK-4) auf `imp0`/`exp0`.
-- **AK-26** Datenlücken im Hauslast-Modus: Ein Tag mit fehlendem oder negativem Stundenwert bei Verbrauch oder PV
-  wird verworfen, nicht mit 0 aufgefüllt. Bleiben weniger als 200 Tage, ist der Status `fehler` mit einer Meldung,
+- **AK-26** Datenlücken im Hauslast-Modus: Ein Tag mit fehlendem oder nicht endlichem Stundenwert bei Verbrauch
+  oder PV wird verworfen, nicht mit 0 aufgefüllt. Ein **negativer** Stundenwert wird auf 0 gesetzt, der Tag bleibt. Bleiben weniger als 200 Tage, ist der Status `fehler` mit einer Meldung,
   die Verbrauchs-/PV-Sensor und die Anzahl brauchbarer Tage nennt (Log: eine WARNING-Zeile, AK-8). `basis` enthält
   `modus`, `verbrauch_kwh`, `pv_kwh`.
 - **AK-27** Tagesübergang (§6, 1 und 5): (a) Eine Kette aus **einem** Tag ergibt exakt das bisherige Tagesergebnis

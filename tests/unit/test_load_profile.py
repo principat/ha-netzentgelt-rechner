@@ -160,7 +160,7 @@ def _drop(series: dict, day: date, hour: int, value) -> dict:
     return out
 
 
-@pytest.mark.parametrize("bad", ["missing", None, math.nan, math.inf, -0.5])
+@pytest.mark.parametrize("bad", ["missing", None, math.nan, math.inf])
 @pytest.mark.parametrize("which", ["load", "pv"])
 def test_gap_discards_the_whole_day(which, bad):  # AK-26
     imp, exp, load, pv, spot = _profile(5)
@@ -172,6 +172,25 @@ def test_gap_discards_the_whole_day(which, bad):  # AK-26
     days = build_days(imp, exp, spot, BERLIN, load=load, pv=pv)
     assert day not in days
     assert len(days) == 4  # all other days stay, nothing is filled with 0
+
+
+@pytest.mark.parametrize("which", ["load", "pv"])
+def test_negative_hour_counts_as_zero_and_keeps_the_day(which):  # AK-26
+    imp, exp, load, pv, spot = _profile(5)
+    day = START + timedelta(days=2)
+    if which == "load":
+        load = _drop(load, day, 7, -0.5)
+    else:
+        pv = _drop(pv, day, 7, -0.5)
+    days = build_days(imp, exp, spot, BERLIN, load=load, pv=pv)
+    assert len(days) == 5
+    hour = days[day][7]
+    if which == "load":
+        assert hour.load == 0.0
+        assert hour.imp0 == 0.0 and hour.exp0 == pytest.approx(pv[_ts(day, 7)])
+    else:
+        assert hour.pv == 0.0
+        assert hour.imp0 == pytest.approx(load[_ts(day, 7)]) and hour.exp0 == 0.0
 
 
 def test_hauslast_hours_carry_the_bare_profile():  # AK-25

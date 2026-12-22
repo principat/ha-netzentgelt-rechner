@@ -37,8 +37,8 @@ and the value of an extension becomes realistic.
 | Meter reading **house consumption** | Cumulative total consumption of the house in kWh (without grid-export and battery round trips), with long-term statistics |
 | Meter reading **PV generation** | Cumulative total PV generation in kWh with long-term statistics |
 
-Both have to be given **together** (Wh and MWh sensors are normalised to kWh). A day with a missing or negative hourly
-value of one of them is discarded as a whole. If you have no consumption meter, a template sensor works:
+Both have to be given **together** (Wh and MWh sensors are normalised to kWh). A day with a missing hourly
+value of one of them is discarded as a whole; negative hourly values are treated as 0. If you have no consumption meter, a template sensor works:
 `import − export + PV yield + battery discharge − battery charge`. The result for *with battery* is then the value
 if **all** existing batteries were run perfectly for the scenario tariff compared with today (an upper bound); the
 added value of the extension is its marginal benefit on the profile without battery.
@@ -132,8 +132,8 @@ doppelt gezählt, der Nutzen einer Erweiterung wird realistisch.
 | Zählerstand **Hausverbrauch** | Kumulierter Gesamtverbrauch des Hauses in kWh (ohne Netzeinspeisung und Speicher-Umladung), mit Langzeitstatistik |
 | Zählerstand **PV-Erzeugung** | Kumulierte PV-Gesamterzeugung in kWh mit Langzeitstatistik |
 
-Beide müssen **zusammen** angegeben werden (Wh- und MWh-Sensoren werden auf kWh normiert). Ein Tag mit fehlendem oder
-negativem Stundenwert bei einem der beiden wird ganz verworfen. Haben Sie keinen Verbrauchszähler, genügt ein
+Beide müssen **zusammen** angegeben werden (Wh- und MWh-Sensoren werden auf kWh normiert). Ein Tag mit fehlendem
+Stundenwert bei einem der beiden wird ganz verworfen, negative Stundenwerte zählen als 0. Haben Sie keinen Verbrauchszähler, genügt ein
 Template-Sensor: `Bezug − Einspeisung + PV-Ertrag + Speicher-Entladung − Speicher-Ladung`. „Mit Speicher“ ist dann der
 Wert, wenn **alle** vorhandenen Speicher perfekt nach dem Szenario-Tarif gefahren würden, verglichen mit heute (eine
 Obergrenze); der Mehrwert der Erweiterung ist ihr Grenznutzen auf dem Profil ohne Speicher.

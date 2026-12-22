@@ -76,8 +76,9 @@ def build_days(
     negative consumption counts as 0.
 
     Load mode (AK-25, AK-26): with ``load`` and ``pv`` the profile without storage
-    ``n = load - pv`` is added to every hour (``imp0``/``exp0``). A missing, non-finite
-    or negative load or PV hour discards the whole day (nothing is filled with 0).
+    ``n = load - pv`` is added to every hour (``imp0``/``exp0``). A missing or non-finite
+    load or PV hour discards the whole day (nothing is filled with 0); a negative value
+    (counter reset, skewed source counters) counts as 0.
     """
     if (load is None) != (pv is None):
         raise ValueError("load and pv must be given together")
@@ -95,9 +96,10 @@ def build_days(
             continue
         lo = _finite(load.get(ts))
         sun = _finite(pv.get(ts))
-        if lo is None or sun is None or lo < 0 or sun < 0:
+        if lo is None or sun is None:
             broken.add(local.date())
             continue
+        lo, sun = max(0.0, lo), max(0.0, sun)
         n = lo - sun
         days[local.date()].append(Hour(local.hour, i, e, s, max(0.0, n), max(0.0, -n), lo, sun))
     return {d: hours for d, hours in days.items() if len(hours) in (23, 24, 25) and d not in broken}
